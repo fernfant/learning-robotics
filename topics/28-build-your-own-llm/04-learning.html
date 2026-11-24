@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 4 · Learning instead of counting</title>
+<link rel="stylesheet" href="../../style.css?v=16">
+<style>main p code, main li code, main dd code { overflow-wrap: anywhere; }</style>
+</head>
+<body>
+<main>
+<nav class="crumbs"><a href="../../index.html">LLMs &amp; Robotics</a> › <a href="index.html">Build Your Own LLM</a> › Lesson 4 of 13</nav>
+
+<div class="eyebrow"><span class="track llm">LLM</span>Build Your Own LLM · Lesson 4 of 13</div>
+<h1>Learning instead of counting</h1>
+<p class="lede">Counting worked for letter pairs, but it can't grow into a real LLM. Today you build your first model that <em>learns</em>: it starts knowing nothing, guesses, measures its loss, and nudges 16.7 million numbers downhill. It ends up about as good as counting. That's the point: the method is what trains every LLM.</p>
+<div class="card note" id="journey"><strong>Lesson 4 of 13.</strong> So far your model: ✓ runs on your GPU ✓ measures its loss ✓ has its own 4,096-token tokenizer ✓ has 6.7 million tokens of reading, with a validation set. <strong>Today</strong> it learns by gradient descent and matches counting. Next: <a href="05-attention.html">Lesson 5 · Attention: words looking back</a>.</div>
+
+<div class="facts">
+  <div><b>Time</b>1–2 hours</div>
+  <div><b>You'll need</b>lessons 0–3 done (it uses your saved tokens)</div>
+  <div><b>New words</b>embedding, gradient, gradient descent, learning rate, autograd</div>
+  <div><b>Homework file</b><code>lesson04_learning.py</code></div>
+</div>
+
+<section class="kid" id="start">
+<h2>Start here</h2>
+<p class="big">Don't count the answers: start with random guesses, measure how wrong they are, and nudge every number a little in the direction that makes the loss smaller. Repeat.</p>
+<p>Imagine you're on a foggy hill and want to reach the bottom. You can't see the valley. But you can feel which way the ground slopes under your feet. Take a small step downhill, feel again, step again. That's gradient descent. The hill is the loss; your position is all the model's numbers; the slope is the <b>gradient</b>.</p>
+<dl>
+<dt>Embedding</dt><dd>A table with one row of numbers per token. Here each row holds a score for every possible next token.</dd>
+<dt>Gradient</dt><dd>For every number in the model: which way, and how steeply, the loss changes if you nudge it.</dd>
+<dt>Gradient descent</dt><dd>Step every number a little bit downhill, again and again.</dd>
+<dt>Learning rate</dt><dd>How big each step is. Too small: slow. Too big: you jump over the valley.</dd>
+<dt>Autograd</dt><dd>PyTorch's trick for working out all the gradients for you, with one call: <code>loss.backward()</code>.</dd>
+</dl>
+</section>
+
+<h2 id="idea">1. The idea</h2>
+<div class="box idea"><span class="tag">💡 The idea: why counting can't grow</span>
+<p>In lesson 1 you counted pairs: "after <code>t</code>, what comes next?" To write well, a model needs to look much further back. But with 4,096 tokens and a memory of 256 tokens back, there are more possible histories than atoms in the universe. You'd never see most of them even once, so there's nothing to count.</p>
+<p>A learning model doesn't need to have seen your exact sentence. It learns numbers that <em>share</em> what they know between similar sentences. That's how it copes with things it has never read. Today's model still only looks one token back, so we can compare it fairly with counting. Lessons 5 and 6 give it a long memory.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: five steps that train every LLM</span>
+<pre><code>1. a TABLE of numbers: one row per token (4,096 rows),
+   one score for every possible next token (4,096 columns)
+2. GUESS: look up the row for each token; softmax turns scores into chances
+3. LOSS: the average surprise of the token that really came next (lesson 1!)
+4. GRADIENT: autograd works out, for every number, which way lowers the loss
+5. NUDGE every number a small step that way. Go back to 2.</code></pre>
+<p>The table has 4,096 × 4,096 = 16,777,216 numbers. It starts at all zeros, so every next token is equally likely. Guessing blindly among 4,096 tokens gives a loss of ln(4,096) = 8.32. That's where it starts.</p>
+<p>The same five steps trained GPT-2, Llama, Claude and the video's model Anton. Only step 1 changes (a much cleverer model) and step 5 gets a smarter nudging rule, which you'll meet in lesson 7.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: learned versus counted</span>
+<p>Real output after 600 steps on Simple Wikipedia tokens:</p>
+<pre><code>Guessing blindly among 4096 tokens: loss ln(4096) = 8.32
+Counting pairs (Lesson 1's way):    loss 5.66 on text it never saw
+
+   step   0: training loss 8.32   on unseen text 8.14
+   step 100: training loss 5.78   on unseen text 6.62
+   step 200: training loss 5.46   on unseen text 6.16
+   step 300: training loss 5.05   on unseen text 6.16
+   step 400: training loss 5.07   on unseen text 5.88
+   step 500: training loss 4.76   on unseen text 5.75
+   step 600: training loss 4.53   on unseen text 5.78</code></pre>
+<p>Two things to read here:</p>
+<ul>
+<li><b>Learning caught up with counting.</b> On unseen text, learning reached 5.78; counting got 5.66. About the same, which is exactly what should happen: both only look one token back, so neither can do better than "the best guess after this one token". The learning model found it without ever counting anything.</li>
+<li><b>The gap is the start of memorising.</b> Training loss 4.53, unseen text 5.78. The model does better on text it trained on than on new text. That gap is why lesson 3 kept a validation set. If training loss keeps falling while the unseen loss stops (here it went 5.75 then 5.78), the model is starting to memorise.</li>
+</ul>
+<p>And it learned some sense: after <code>' the'</code>, the top 5 next tokens it expects are <code>' United'</code>, <code>' B'</code>, <code>' first'</code>, <code>' M'</code>, <code>' D'</code>. "The United States", "the first". The single letters are starts of names its tokenizer keeps in pieces.</p>
+</div>
+
+<h2 id="play">2. Play with it</h2>
+<div class="box play"><span class="tag">🎮 Play: roll the ball downhill</span>
+<p class="legend">The curve is a loss with one number to learn, <i>w</i>. Each step moves the ball by <b>learning rate × slope</b>, downhill. Choose a learning rate and press Step or Run. Can you find a rate that reaches the bottom in one step?</p>
+<p><label for="gLr">Learning rate: <b id="gLrV">1.0</b></label><br>
+<input id="gLr" type="range" min="0.2" max="12" step="0.2" value="1"></p>
+<p><button id="gStep">Step</button> <button id="gRun">Run 20 steps</button> <button id="gReset">Start again</button></p>
+<div class="demo"><canvas id="gCan" width="600" height="220" aria-label="A U-shaped loss curve with a ball that moves by learning rate times slope"></canvas></div>
+<div class="stats">
+  <div class="stat"><div class="k">Steps</div><div class="v" id="gSteps">0</div></div>
+  <div class="stat"><div class="k">w</div><div class="v" id="gW">–</div></div>
+  <div class="stat"><div class="k">Loss</div><div class="v" id="gL">–</div></div>
+</div>
+<p class="legend" id="gMsg">The lowest loss is 0.50, at w = 6.</p>
+</div>
+<p><strong>Try:</strong> 0.2 (it crawls), 5 (one jump, straight to the bottom), 8 (it bounces from side to side but settles), 11 (it bounces higher every time and flies off). Real training has the same problem with millions of numbers at once. Our lesson uses a learning rate of 1,000: that sounds crazy, but the loss is averaged over 8,192 pairs and shared across 16.7 million numbers, so each number's slope is tiny. The right size depends on the hill.</p>
+
+<h2 id="homework">3. Build it</h2>
+<div class="box build"><span class="tag">🛠 Build</span>
+<p>Open <code>project/homework/lesson04_learning.py</code>. The model class <code>Bigram</code> (the 4,096 × 4,096 table, starting at zeros), lesson 1's counting method on tokens (<code>counting_loss</code>), and the training loop are written for you. You write the loss and one step of gradient descent. Test each from the <code>homework</code> folder.</p>
+</div>
+
+<ol class="steps">
+<li><p><strong><code>bigram_loss(model, x, y)</code></strong>: <code>x</code> and <code>y</code> are lists (tensors) of token ids, and <code>y[i]</code> is the token that came after <code>x[i]</code>. Look up the scores with <code>model.table(x)</code> (one row of 4,096 scores per token), then return <code>F.cross_entropy(scores, y)</code>. <code>cross_entropy</code> does steps 2 and 3 in one go: softmax, then the average −log chance of the right answer. It's lesson 1's <code>surprise</code>, for thousands of tokens at once.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "import torch; from lesson04_learning import *; m = Bigram(5); x, y = torch.tensor([0, 1, 2]), torch.tensor([1, 2, 3]); print(round(bigram_loss(m, x, y).item(), 4))"</code></pre>
+<pre><code>1.6094</code></pre>
+<p>A fresh model with 5 tokens gives each one a chance of 1/5, and −log(1/5) = ln 5 = 1.6094. If you get an error about shapes, check you passed <code>model.table(x)</code> first and <code>y</code> second.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> One line. The table is a layer: you call it like a function.</p>
+<p><b>Hint 2.</b> Fill in: <code>return F.cross_entropy(model.____(x), ____)</code></p></details></li>
+
+<li><p><strong><code>descend(model, x, y, lr)</code></strong>: one step of gradient descent, by hand.</p>
+<ol>
+<li>Work out the loss with <code>bigram_loss</code>.</li>
+<li><code>model.zero_grad()</code> wipes the old gradients, then <code>loss.backward()</code> fills <code>p.grad</code> for every set of numbers <code>p</code> in the model. That's autograd.</li>
+<li>Inside <code>with torch.no_grad():</code> (so PyTorch doesn't track the nudge itself), for every <code>p</code> in <code>model.parameters()</code>: <code>p -= lr * p.grad</code>. The minus sign means <em>downhill</em>.</li>
+<li>Return <code>loss.item()</code>: the loss <em>before</em> the step, as a plain number.</li>
+</ol>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "import torch; from lesson04_learning import *; m = Bigram(5); x, y = torch.tensor([0, 1, 2]), torch.tensor([1, 2, 3]); print([round(descend(m, x, y, 1.0), 4) for _ in range(5)])"</code></pre>
+<pre><code>[1.6094, 1.3523, 1.1328, 0.9504, 0.8015]</code></pre>
+<p>Five steps, the loss going down every time. If the numbers go <em>up</em>, you wrote <code>+=</code> instead of <code>-=</code>: you're walking uphill. If all five are <code>1.6094</code>, the nudge isn't happening (check it's inside the loop over <code>model.parameters()</code>). If the loss falls much faster than this (for example <code>0.9195</code> by the third number), you forgot <code>model.zero_grad()</code> and the gradients are piling up from step to step.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> Six short lines: loss, zero, backward, <code>with</code>, <code>for</code>, nudge. Then return.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>loss = bigram_loss(model, x, y)
+model.zero_grad()
+loss.____()
+with torch.no_grad():
+    for p in model.____():
+        p -= ____ * p.grad
+return loss.____()</code></pre></details></li>
+</ol>
+
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: mark it, then run the whole file</span>
+<p>From the <code>project</code> folder:</p>
+<pre><code>python check.py 4</code></pre>
+<pre><code>Lesson 4 (lesson04_learning.py, homework/)
+  ✓ bigram_loss
+  ✓ descend
+
+2 of 2 checks passed</code></pre>
+<p>Then <code>cd homework</code> and <code>python lesson04_learning.py</code>. It uses 400,000 training tokens and 50,000 unseen ones from the <code>simple</code> set, and does 600 steps of 8,192 random pairs each. On an M4 Mac it took a little over 2 minutes, on the CPU:</p>
+<pre><code>Guessing blindly among 4096 tokens: loss ln(4096) = 8.32
+Counting pairs (Lesson 1's way):    loss 5.66 on text it never saw
+
+   step   0: training loss 8.32   on unseen text 8.14
+   step 100: training loss 5.78   on unseen text 6.62
+   step 200: training loss 5.46   on unseen text 6.16
+   step 300: training loss 5.05   on unseen text 6.16
+   step 400: training loss 5.07   on unseen text 5.88
+   step 500: training loss 4.76   on unseen text 5.75
+   step 600: training loss 4.53   on unseen text 5.78
+
+After ' the', the learned table now expects: ' United', ' B', ' first', ' M', ' D'</code></pre>
+<p>The random seed is fixed, so with the same data and tokenizer you should get the same numbers. Training loss jumps around a little from step to step (5.05, then 5.07) because each step uses a different random batch. That's normal.</p>
+</div>
+
+<h2 id="challenge">4. Real-world challenge</h2>
+<div class="box world"><span class="tag">🌍 Real-world challenge: gradient descent with your eyes shut</span>
+<ol>
+<li>In a garden or park with a gentle slope (or a room with a "target" spot), close your eyes. A partner says "warmer" or "colder" after each step. Take small steps toward "warmer". Then try giant steps. Which gets you there? Which overshoots?</li>
+<li>Predict first, then try: in the lesson file, change <code>lr=1000.0</code> to <code>lr=100.0</code>. Will the loss at step 600 be higher or lower? Then try <code>lr=10000.0</code>. (Each run takes a couple of minutes.)</li>
+<li>Change <code>range(601)</code> to <code>range(1201)</code>. Does the unseen loss keep falling, or does the gap between training and unseen just grow?</li>
+</ol>
+<p><strong>The lesson:</strong> the learning rate is one of the most important numbers in training, and the only way to know the right one is to try. Real labs spend a lot of money finding it for big models.</p>
+</div>
+
+<h2 id="check">5. Check yourself</h2>
+<details><summary>Why can't we just count, like lesson 1, for a long memory?</summary><p>There are far too many possible histories. Most would never appear in the training text even once, so their counts would be empty. A learning model shares knowledge between similar histories.</p></details>
+<details><summary>Predict: the loss of a fresh <code>Bigram(4096)</code> on any text?</summary><p>ln(4,096) = 8.32. All zeros means every token gets a chance of 1/4,096. That's the "step 0" line.</p></details>
+<details><summary>What does <code>loss.backward()</code> do?</summary><p>Autograd works out, for every number in the model, how the loss would change if that number moved a tiny bit, and stores it in <code>p.grad</code>. That's the gradient.</p></details>
+<details><summary>Why did learning only reach about the same loss as counting (5.78 vs 5.66)?</summary><p>Both models only see one token back. The best any one-token model can do is "the usual next token after this one", and counting finds that directly. The learning model got there by nudging. With a longer memory (lesson 6), learning wins by a lot.</p></details>
+<details><summary>Training loss 4.53, unseen loss 5.78. What does that gap mean?</summary><p>The model fits the text it practised on better than new text: the beginning of memorising. Watch this gap in every training run from now on. If it gets big, the model is overfitting.</p></details>
+
+<h2 id="deeper">6. Want to know more?</h2>
+<details><summary>How the real thing differs</summary>
+<p>Real models don't nudge with plain <code>p -= lr * p.grad</code>. They use an optimiser called AdamW, which gives every number its own step size based on its recent gradients. You'll use it in lesson 7. They also change the learning rate during training: start small, rise, then cool down.</p>
+<p>Our table has one row per token that maps straight to the next-token scores. Real LLMs turn each token into a shorter list of numbers (768 in GPT-2), mix them through many layers, and only then score the next token. That's what lets them learn from long histories without a gigantic table. The video's Anton had about 230 million numbers; your lesson 6 GPT has 5.8 million; today's table has 16.7 million, nearly all of them for pairs of tokens it never saw.</p></details>
+<details><summary>Where this connects</summary>
+<ul>
+<li>Robo-Helper <a href="../18-robot-brain/03-learning-from-data.html">week 2: learning from data</a>: you nudged a line's two numbers to fit measurements. Same loop, 16.7 million numbers instead of 2.</li>
+<li>Robo-Helper <a href="../18-robot-brain/04-neuron.html">week 4: the artificial neuron</a>: the building block lesson 6 stacks into a GPT.</li>
+<li>Robo-Helper <a href="../18-robot-brain/15-tiny-lm.html">week 8: a tiny language model</a> trained 2,702 numbers the same way.</li>
+<li><a href="../21-robot-math.html#transformers">Robot maths</a> and <a href="../20-from-scratch/index.html">From scratch</a> for the maths of gradients.</li>
+</ul></details>
+<details><summary>Further reading</summary>
+<ul>
+<li>Andrej Karpathy trains exactly this bigram table with gradient descent in his "makemore" video: <a href="https://www.youtube.com/@AndrejKarpathy">his YouTube channel</a>.</li>
+<li><a href="https://cs336.stanford.edu/">Stanford CS336</a> and <a href="https://sebastianraschka.com/llms-from-scratch">Raschka's book</a>.</li>
+<li>The video: <a href="https://www.youtube.com/watch?v=1APea4j471c">I Trained an LLM on 1.1M YouTube Videos</a>.</li>
+</ul></details>
+
+<nav class="pager">
+  <a href="03-data.html"><small>Previous</small>Lesson 3 · Your data: four kinds of text</a>
+  <a class="next" href="05-attention.html"><small>Next</small>Lesson 5 · Attention: words looking back</a>
+</nav>
+<footer>Build Your Own LLM · Lesson 4 of 13 (homework file: lesson04_learning.py)</footer>
+</main>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var can = $("gCan"), ctx = can.getContext("2d"), W0 = 0.5, LO = -2, HI = 14;
+  var w = W0, steps = 0, trail = [], timer = null;
+  function loss(v) { return 0.1 * (v - 6) * (v - 6) + 0.5; }
+  function slope(v) { return 0.2 * (v - 6); }
+  function css(name) { return getComputedStyle(document.body).getPropertyValue(name).trim() || "#888"; }
+  function lr() { return +$("gLr").value; }
+  function draw() {
+    var r = can.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    var cw = Math.max(r.width, 200), ch = 220;
+    can.width = cw * dpr;
+    can.height = ch * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cw, ch);
+    var X = function (v) { return 10 + (v - LO) / (HI - LO) * (cw - 20); };
+    var Y = function (l) { return ch - 14 - l / 7 * (ch - 28); };
+    ctx.strokeStyle = css("--muted");
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (var v = LO; v <= HI; v += 0.1) { if (v === LO) ctx.moveTo(X(v), Y(loss(v))); else ctx.lineTo(X(v), Y(loss(v))); }
+    ctx.stroke();
+    ctx.strokeStyle = css("--build");
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    trail.forEach(function (t, i) { var px = X(t), py = Y(loss(t)); if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
+    ctx.stroke();
+    if (w >= LO && w <= HI) {
+      ctx.fillStyle = css("--play");
+      ctx.beginPath();
+      ctx.arc(X(w), Y(loss(w)) - 7, 7, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+    $("gSteps").textContent = steps;
+    $("gW").textContent = Math.abs(w) < 1e6 ? w.toFixed(2) : "huge";
+    $("gL").textContent = Math.abs(w) < 1e6 ? loss(w).toFixed(2) : "huge";
+  }
+  function msg() {
+    var m;
+    if (w < LO || w > HI) m = "It flew off the hill! Each jump overshot further than the last. That's a learning rate that's too big.";
+    else if (Math.abs(w - 6) < 0.01) m = "At the bottom (loss 0.50) after " + steps + " step" + (steps === 1 ? "" : "s") + ".";
+    else if (steps >= 20 && lr() < 2) m = "Still crawling after " + steps + " steps. Too small a learning rate is safe but slow.";
+    else m = "The lowest loss is 0.50, at w = 6.";
+    $("gMsg").textContent = m;
+  }
+  function step() {
+    if (Math.abs(w) > 1e6) return;
+    w = w - lr() * slope(w);
+    steps++;
+    trail.push(w);
+    draw();
+    msg();
+  }
+  function reset() {
+    clearInterval(timer);
+    timer = null;
+    w = W0;
+    steps = 0;
+    trail = [W0];
+    $("gLrV").textContent = lr().toFixed(1);
+    draw();
+    msg();
+  }
+  $("gStep").onclick = step;
+  $("gRun").onclick = function () {
+    clearInterval(timer);
+    var n = 0;
+    timer = setInterval(function () { step(); if (++n >= 20) { clearInterval(timer); timer = null; } }, 150);
+  };
+  $("gReset").onclick = reset;
+  $("gLr").oninput = reset;
+  window.addEventListener("resize", draw);
+  reset();
+})();
+</script>
+</body>
+</html>

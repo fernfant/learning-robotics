@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 11 · Give it an exam</title>
+<link rel="stylesheet" href="../../style.css?v=16">
+<style>
+main p code, main li code, main dd code { overflow-wrap: anywhere; }
+.ex-q { font-weight: 700; margin: 8px 0; }
+.ex-btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.ex-btns button.on { border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+.ex-opt { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin: 6px 0; }
+.ex-opt.win { border-color: var(--play); background: var(--play-soft); }
+.ex-opt .lp { font-family: var(--mono); font-size: .9em; color: var(--muted); overflow-wrap: anywhere; }
+.ex-opt b { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+<nav class="crumbs"><a href="../../index.html">LLMs &amp; Robotics</a> › <a href="index.html">Build Your Own LLM</a> › Lesson 11 of 13</nav>
+
+<div class="eyebrow"><span class="track llm">LLM</span>Build Your Own LLM · Lesson 11 of 13</div>
+<h1>Give it an exam</h1>
+<p class="lede">Ask your model "What is 2 + 2?" and it rambles. So how do you test a model too small to answer questions? You don't let it write. You show it the possible answers and measure which one it finds most likely. Today you build that exam, the same trick the video used, and find out which of your models knows the most.</p>
+
+<div class="card note" id="journey"><strong>Lesson 11 of 13.</strong> So far your model: ✓ is a whole GPT with modern parts ✓ writes sentences ✓ comes in five versions: <code>simple</code> (Lesson 7) and <code>only_youtube</code>, <code>only_wiki</code>, <code>only_stack</code>, <code>mixed</code> (Lesson 10). <strong>Today</strong> they all sit the same 40-question exam. Next: <a href="12-my-model.html">Lesson 12 · Your own dedicated model</a>.</div>
+
+<div class="facts">
+  <div><b>Time</b>1–1½ hours</div>
+  <div><b>You'll need</b>Your venv and the saved models from Lessons 7 and 10</div>
+  <div><b>New words</b>log-probability, benchmark, total vs average, noise</div>
+  <div><b>Homework file</b><code>lesson11_quiz.py</code></div>
+</div>
+
+<section class="kid" id="start">
+<h2>Start here</h2>
+<p class="big">For a multiple-choice question, the model's answer is the option it thinks is most likely to come next.</p>
+<p>Imagine testing a parrot that can't answer questions but finishes sentences. You say "Water freezes at…" and then whisper four endings. The one that makes the parrot nod most is its answer. You never need it to say a word. Real labs test small models exactly like this.</p>
+<dl>
+<dt>Log-probability</dt><dd>The logarithm of a chance. Always 0 or below: close to 0 = likely, very negative = unlikely.</dd>
+<dt>Benchmark</dt><dd>A standard exam that many people use, so models can be compared.</dd>
+<dt>Total vs average</dt><dd>Add up an option's token scores, or divide that by how many tokens it has.</dd>
+<dt>Noise</dt><dd>Random luck in a result. With few questions, it can be big.</dd>
+</dl>
+</section>
+
+<h2 id="idea">1. The idea</h2>
+<div class="box idea"><span class="tag">💡 The idea: score each option, pick the most likely</span>
+<p>The first question in <code>quiz.json</code>:</p>
+<pre><code>Water freezes into ice at a temperature of ...
+   two hundred degrees Celsius / fifty degrees Celsius / zero degrees Celsius / ninety degrees Celsius</code></pre>
+<p>For each option, glue it after the question and run the model once. At every token of the option, the model has already given a chance to that exact token. Take the log of each chance and add them up: that's how likely the model thinks the whole option is. The option with the highest total is its answer.</p>
+<pre><code>"…a temperature of" + " zero"    + " degrees" + " Celsius"
+                      log p₁     + log p₂     + log p₃      = total</code></pre>
+<p>Why logs? Chances multiply (0.01 × 0.3 × 0.9), which gets tiny fast. Logs turn multiplying into adding, which is easy and doesn't underflow. Your loss in Lesson 4 was the same idea: minus the average log-probability of the right token.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: total or average?</span>
+<p>Every token adds a negative number, so long options get lower totals. That sounds unfair to long answers, so a common fix is the <strong>average per token</strong>. You'll try both. On our quiz, the total wins. The average has a weakness: after one surprising first word, a fluent phrase gets easy, likely tokens, which pull its average up. Option C here:</p>
+<pre><code>He was hungry, so he made a ...   sandwich / chair / phone call to the moon / shoe</code></pre>
+<p>"phone" is unlikely, but "call to the moon" flows nicely once you've started, so its average looks great. The total isn't fooled: it counts every token.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: the quiz</span>
+<p><code>quiz.json</code> has 40 questions in two kinds, like the video's two benchmarks: 20 <strong>science</strong> (like SciQ: "The planet closest to the Sun is…") and 20 <strong>everyday</strong> common sense (like SWAG: "It started to rain, so he opened his…"). Four options each, so a model that guesses scores 25% on average.</p>
+<p>The video used the real benchmarks, SciQ, SWAG and Social IQA, with thousands of questions each. That matters, as you'll see.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: the results (real)</span>
+<div class="table-wrap"><table>
+<tr><th>model</th><th>science</th><th>everyday</th><th>all</th><th>all (average)</th></tr>
+<tr><td>mixed</td><td>30%</td><td>40%</td><td>35%</td><td>22%</td></tr>
+<tr><td>only_stack</td><td>25%</td><td>50%</td><td>38%</td><td>20%</td></tr>
+<tr><td>only_wiki</td><td>40%</td><td>45%</td><td>42%</td><td>25%</td></tr>
+<tr><td>only_youtube</td><td>40%</td><td>40%</td><td>40%</td><td>32%</td></tr>
+<tr><td>simple</td><td>45%</td><td>45%</td><td>45%</td><td>30%</td></tr>
+</table></div>
+<p>The first three number columns use the total; the last uses the average per token. Guessing = 25%.</p>
+<ul>
+<li><strong>The total beats the average</strong> for every model. Averaging rewards long fluent wrong answers like "a phone call to the moon".</li>
+<li><strong><code>simple</code> does best</strong> (45%, 18 of 40). It trained for 10 minutes, twice as long as the others, and Simple Wikipedia's plain sentences are probably closest to the quiz's style.</li>
+<li><strong>Every model beats guessing overall</strong>, but not by a lot. These are tiny models.</li>
+</ul>
+<p><strong>Now be a scientist about it.</strong> Each kind has 20 questions, so one question is 5%. Differences under about 10% (two questions) could just be luck. A model that only guessed would land somewhere between 15% and 35% on 20 questions about 4 times in 5. On all 40 questions, a guesser reaches 35% about 1 time in 10, but 45% only about 1 time in 200. So: <code>simple</code> really is better than guessing; whether <code>only_stack</code>'s 50% on everyday beats <code>mixed</code>'s 40% is two questions, and we can't tell.</p>
+<p>That's also why we <em>can't</em> claim the video's finding (YouTube model weak on science, strong on common sense) from this quiz. Our YouTube model's 40% on science is the same as only_wiki's. With 20 questions, the noise is bigger than the effect. With thousands of questions, the video could see it.</p>
+</div>
+
+<h2 id="play">2. Play with it</h2>
+<div class="box play"><span class="tag">🎮 Play: total vs average</span>
+<p class="legend">Made-up log-probabilities for each token of each option (not from a real model), to show how the two methods choose. Switch the method and watch which option wins.</p>
+<div class="ex-btns" id="exQs"></div>
+<div class="ex-btns" id="exMode"><button data-m="0" class="on">Total</button><button data-m="1">Average per token</button></div>
+<p class="ex-q" id="exQ"></p>
+<div id="exOpts"></div>
+<p id="exOut"></p>
+</div>
+<p><strong>Try this.</strong> On the "hungry" question, switch to the average: "phone call to the moon" wins, because four easy tokens hide one terrible one. On the "freezes" question, both methods agree. That's the pattern your real results show: the average gets fooled sometimes, the total less often.</p>
+
+<h2 id="homework">3. Build it</h2>
+<div class="box build"><span class="tag">🛠 Build</span>
+<p>Open <code>project/homework/lesson11_quiz.py</code>. Written for you: <code>score_options</code> (glues each option onto the question, runs the model, and hands you the right scores), <code>run_quiz</code>, and the report. You write the two pieces in the middle: turning scores into log-probabilities, and picking the winner.</p>
+</div>
+
+<ol class="steps">
+<li><p><strong><code>option_logprobs(logits, option_ids)</code></strong>: <code>logits</code> has one row of 4,096 scores for each option token (the scores the model gave just <em>before</em> that token). <code>option_ids</code> are the option's tokens. Turn every row into log-probabilities with <code>F.log_softmax</code>, then from row <code>i</code> take the number at column <code>option_ids[i]</code>. Return a plain list of floats.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: option_logprobs</span>
+<p>From <code>homework</code>. Two rows whose chances are [0.5, 0.25, 0.25] and [0.1, 0.1, 0.8]; the option's tokens are 0 then 2:</p>
+<pre><code>python -c "import torch; from lesson11_quiz import *; print(option_logprobs(torch.log(torch.tensor([[0.5, 0.25, 0.25], [0.1, 0.1, 0.8]])), [0, 2]))"</code></pre>
+<pre><code>[-0.6931471824645996, -0.2231435477733612]</code></pre>
+<p>That's log 0.5 and log 0.8. If you see <code>[tensor(-0.6931), …]</code>, add <code>.item()</code>. If you see <code>[-0.693…, -2.302…]</code>, you took column 0 then column 1 (the position, not the token).</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> <code>enumerate(option_ids)</code> gives you <code>(i, t)</code>: the row number and the token. <code>lp[i, t]</code> is one number in a tensor; <code>.item()</code> turns it into a Python float.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>lp = F.log_softmax(logits.float(), dim=____)
+return [lp[i, ____].item() for i, t in enumerate(____)]</code></pre></details></li>
+
+<li><p><strong><code>pick(scores, average=False)</code></strong>: <code>scores</code> has one list of log-probabilities per option. Work out one number per option: the sum, or (if <code>average</code> is true) the sum divided by the list's length. Return the <em>index</em> of the biggest.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: pick</span>
+<p>Option 0 has two tokens at −1.0 each (total −2.0, average −1.0); option 1 has one token at −1.5:</p>
+<pre><code>python -c "from lesson11_quiz import *; print(pick([[-1.0, -1.0], [-1.5]]), pick([[-1.0, -1.0], [-1.5]], average=True))"</code></pre>
+<pre><code>1 0</code></pre>
+<p>By total, −1.5 beats −2.0, so option 1. By average, −1.0 beats −1.5, so option 0. If you see <code>0 1</code>, you picked the smallest instead of the biggest (remember −1.5 is bigger than −2.0). If you see <code>-1.5</code>, return the index, not the value.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> First build a list <code>vals</code> with one number per option. Then <code>max(range(len(vals)), key=vals.__getitem__)</code> gives the index of the biggest. (<code>vals.index(max(vals))</code> works too.)</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>vals = [sum(s) / len(s) if ____ else sum(s) for s in ____]
+return max(range(len(vals)), key=vals.____)</code></pre></details></li>
+</ol>
+
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: the whole lesson</span>
+<p>From the <code>project</code> folder, <code>python check.py 11</code>:</p>
+<pre><code>Lesson 11 (lesson11_quiz.py, homework/)
+  ✓ option_logprobs
+  ✓ pick
+
+2 of 2 checks passed</code></pre>
+<p>Then from <code>homework</code>, <code>python lesson11_quiz.py</code>. It gives the exam, both ways, to every model saved in <code>runs/</code>. To test only some, name them: <code>python lesson11_quiz.py simple only_youtube</code>. Real output (trimmed to the five models from Lessons 7 and 10; your list shows whatever you've saved):</p>
+<pre><code>Example: Water freezes into ice at a temperature of ... two hundred degrees Celsius / fifty degrees Celsius / zero degrees Celsius / ninety degrees Celsius
+
+model              science  everyday     all  all (average)   (guessing = 25%)
+mixed                  30%       40%     35%            22%
+only_stack             25%       50%     38%            20%
+only_wiki              40%       45%     42%            25%
+only_youtube           40%       40%     40%            32%
+simple                 45%       45%     45%            30%
+
+20 questions per kind, so one question is 5%. Differences under about 10% could just be luck.</code></pre>
+<p>Your percentages will differ by a question or two, because your models were trained separately. That's the noise in action.</p>
+</div>
+
+<h2 id="challenge">4. Real-world challenge</h2>
+<div class="box world"><span class="tag">🌍 Real-world challenge: write your own questions</span>
+<ol>
+<li>Open <code>homework/quiz.json</code> and add your own questions at the end. Each one looks like this (<code>answer</code> counts from 0, so 2 means the third option; don't forget the comma between questions):
+<pre><code>{
+  "kind": "science",
+  "question": "The Sun is a",
+  "options": ["planet", "moon", "star", "comet"],
+  "answer": 2
+}</code></pre></li>
+<li>Write the question as the start of a sentence, not a question with a "?": the model finishes text, it doesn't answer. Make the wrong options clearly wrong but the same length, or you're testing length, not knowledge.</li>
+<li><strong>Predict first:</strong> add 10 questions about animals. Which model will do best: <code>only_wiki</code> (biology pages) or <code>only_youtube</code>? Run it and see. Then remember: 10 questions is very noisy.</li>
+<li>Try the exam on a grown-up, but they may only <em>point</em> at the ending that "sounds right". Is that so different from what the model does?</li>
+</ol>
+</div>
+
+<h2 id="check">5. Check yourself</h2>
+<details><summary>Why not just ask the model the question and read its answer?</summary><p>A tiny base model can't answer questions; it only continues text, and it would ramble. Scoring the options needs no writing at all, and it's fair and repeatable.</p></details>
+<details><summary>Why add log-probabilities instead of multiplying chances?</summary><p>log(a × b) = log a + log b, so adding logs is the same as multiplying chances, but the numbers don't shrink towards zero and get lost.</p></details>
+<details><summary>Why did the average do worse than the total here?</summary><p>It rewards long, fluent options: after one unlikely word, the rest come easily, which pulls the average up. "A phone call to the moon" is the classic example in our quiz.</p></details>
+<details><summary>only_stack scored 50% on everyday and mixed 40%. Is only_stack better at common sense?</summary><p>We can't tell. That's 10 against 8 questions out of 20. Luck alone can easily move a score by two questions. You'd need many more questions.</p></details>
+<details><summary>The video found its YouTube model worse at science. Did we find that too?</summary><p>No, and we can't with 20 questions. Our YouTube model scored 40% on science, the same as only_wiki. The video used benchmarks with thousands of questions, where small differences become clear.</p></details>
+
+<h2 id="deeper">6. Want to know more?</h2>
+<details><summary>How the real thing differs</summary>
+<p>Labs report scores on many benchmarks at once, each with thousands of questions, using tools like EleutherAI's evaluation harness, which scores multiple choice in this same way. Some benchmarks normalise by the number of characters instead of tokens, another attempt to be fair to long answers. Big chat models are usually tested differently: they're asked the question and their written answer is checked, because they've learned to answer. A known problem is <em>contamination</em>: if the test questions were in the training data, the model may have memorised them. That's why labs keep some test sets secret.</p></details>
+<details><summary>Links</summary>
+<ul>
+<li>Robo-Helper: <a href="../18-robot-brain/03-learning-from-data.html">learning from data</a> (testing on data you didn't train on), <a href="../18-robot-brain/12-preferences.html">learning from preferences</a>.</li>
+<li><a href="../06-30u30/25-scaling-laws.html">Scaling laws</a>: how scores improve with size. <a href="../20-from-scratch/index.html">From scratch</a>.</li>
+<li>The video: <a href="https://www.youtube.com/watch?v=1APea4j471c">I Trained an LLM on 1.1M YouTube Videos</a>. <a href="https://cs336.stanford.edu/">Stanford CS336</a> has a lecture on evaluation. <a href="https://sebastianraschka.com/llms-from-scratch">Raschka's book</a>, <a href="https://www.youtube.com/@AndrejKarpathy">Karpathy's videos</a>.</li>
+</ul></details>
+
+<nav class="pager">
+  <a href="10-data-matters.html"><small>Previous</small>Lesson 10 · Same model, different data</a>
+  <a class="next" href="12-my-model.html"><small>Next</small>Lesson 12 · Your own dedicated model</a>
+</nav>
+<footer>Build Your Own LLM · Lesson 11 of 13 (homework file: lesson11_quiz.py)</footer>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  // made-up per-token log-probabilities, for illustration only
+  const QS = [
+    { q: 'He was hungry, so he made a …', right: 0, opts: [
+      ['sandwich', [-6.0]], ['chair', [-7.5]], ['phone call to the moon', [-8.0, -2.5, -1.5, -1.0, -0.5]], ['shoe', [-8.5]]] },
+    { q: 'Water freezes into ice at a temperature of …', right: 2, opts: [
+      ['two hundred degrees Celsius', [-7.0, -3.0, -1.0, -0.2]], ['fifty degrees Celsius', [-6.5, -1.0, -0.2]],
+      ['zero degrees Celsius', [-6.1, -1.0, -0.2]], ['ninety degrees Celsius', [-8.0, -1.0, -0.2]]] }
+  ];
+  let qi = 0, avg = false;
+  $('exQs').innerHTML = QS.map((x, i) => `<button data-i="${i}"${i ? '' : ' class="on"'}>${i ? '“freezes”' : '“hungry”'}</button>`).join('');
+  function val(lps) { const s = lps.reduce((a, b) => a + b, 0); return avg ? s / lps.length : s; }
+  function show() {
+    const Q = QS[qi], vals = Q.opts.map(o => val(o[1]));
+    const best = vals.indexOf(Math.max(...vals));
+    $('exQ').textContent = Q.q;
+    $('exOpts').innerHTML = Q.opts.map((o, i) => `<div class="ex-opt${i === best ? ' win' : ''}">${o[0]} → <b>${vals[i].toFixed(2)}</b><div class="lp">${o[1].map(v => v.toFixed(1)).join(' + ')}${avg ? ` ÷ ${o[1].length}` : ''}</div></div>`).join('');
+    $('exOut').textContent = `${avg ? 'Average' : 'Total'} picks “${Q.opts[best][0]}”: ${best === Q.right ? 'right!' : 'wrong.'}`;
+  }
+  function choose(box, attr, set) {
+    $(box).addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      [...$(box).children].forEach(c => c.classList.toggle('on', c === b));
+      set(+b.dataset[attr]);
+      show();
+    });
+  }
+  choose('exQs', 'i', v => { qi = v; });
+  choose('exMode', 'm', v => { avg = v === 1; });
+  show();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 12 · Your own dedicated model</title>
+<link rel="stylesheet" href="../../style.css?v=16">
+<style>
+main p code, main li code, main dd code { overflow-wrap: anywhere; }
+.plan label { display: block; font-size: .9rem; color: var(--muted); margin: 6px 0 2px; }
+.plan input[type=text] { width: 100%; box-sizing: border-box; }
+.bars { display: grid; gap: 6px; margin: 10px 0; }
+.bars div { display: grid; grid-template-columns: 7.5em 1fr 3em; gap: 8px; align-items: center; font-size: .9rem; }
+.bars span.b { display: block; height: 14px; border-radius: 4px; background: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+<nav class="crumbs"><a href="../../index.html">LLMs &amp; Robotics</a> › <a href="index.html">Build Your Own LLM</a> › Lesson 12 of 13</nav>
+
+<div class="eyebrow"><span class="track llm">LLM</span>Build Your Own LLM · Lesson 12 of 13 · Capstone</div>
+<h1>Your own dedicated model</h1>
+<p class="lede">Pick a topic you love: space, dinosaurs, football, volcanoes. Your model downloads Simple Wikipedia's articles about it, then a general model that already knows some English reads them about ten times over. In under a minute of training it becomes a specialist.</p>
+<div class="card note" id="journey"><strong>Lesson 12 of 13.</strong> So far your model: ✓ is a whole GPT with modern parts ✓ writes sentences ✓ comes in five versions ✓ has sat an exam. <strong>Today</strong> you make one that's <em>yours</em>: an expert on your topic, with its own name and model card. Next: <a href="13-going-big.html">Lesson 13 · Going big</a>.</div>
+
+<div class="facts">
+  <div><b>Time</b>1–2 hours (plus 15–20 minutes of training, once)</div>
+  <div><b>You'll need</b>Your venv, Lessons 3, 7 and 8 working, and the internet for the download</div>
+  <div><b>New words</b>pre-training, fine-tuning, forgetting, model card</div>
+  <div><b>Homework file</b><code>lesson12_my_model.py</code></div>
+</div>
+
+<section class="kid" id="start">
+<h2>Start here</h2>
+<p class="big">Big AI models are made in two stages: first learn the language from lots of everything, then specialise by reading lots about one thing.</p>
+<p>Think of school. For years you learn to read and write about everything. Then, before a dinosaur quiz, you spend a week reading only dinosaur books. You don't forget how to read; you just get very good at dinosaurs. That second week is <b>fine-tuning</b>.</p>
+<dl>
+<dt>Pre-training</dt><dd>The long first stage: learning the language from a big mix of text. For you, the 15-minute “base” model.</dd>
+<dt>Fine-tuning</dt><dd>A short second stage: carry on training the same model, gently, on text about one topic.</dd>
+<dt>Forgetting</dt><dd>What happens if fine-tuning is too strong: the model loses what it knew before. We mix in a bit of general text to stop it.</dd>
+<dt>Model card</dt><dd>A short description of a model: what it is, what it learned from and how good it is. Real labs publish one with every model.</dd>
+</dl>
+</section>
+
+<h2 id="idea">1. The idea</h2>
+<div class="box idea"><span class="tag">💡 The idea: why not just train on your topic from scratch?</span>
+<p>Seventy Simple Wikipedia articles about space come to about <b>60,000 tokens</b>. Your Lesson 7 model read 18.7 million tokens just to start making sense. A brand-new model trained only on 60,000 tokens would learn them by heart and still not know English. So we start from a model that already knows English (the <b>base</b> model) and nudge it towards space.</p>
+<pre><code>Stage 1, pre-training (once, about 15–20 minutes):
+  all four sets mixed  →  'base' model     (3,735 steps, 30.6 million tokens, val loss 4.08)
+
+Stage 2, fine-tuning (under a minute):
+  'base' + 70 space articles, read about 10 times  →  'space' model</code></pre>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: fine-tune gently</span>
+<p>Three settings make the difference between “specialist” and “forgot everything”:</p>
+<ul>
+<li><b>Smaller learning rate:</b> 0.0003 instead of 0.001. Smaller nudges, so it changes, but not too much.</li>
+<li><b>Mix in some general text:</b> 80% of the batches are your topic, 20% Simple Wikipedia, so it keeps practising ordinary English.</li>
+<li><b>Not too long:</b> about 10 read-throughs of your topic text. <code>finetune_steps</code> works it out: 59,929 tokens → 73 steps.</li>
+</ul>
+<p>We measured how much fine-tuning helps, on space text the model never trained on (lower = better):</p>
+<div class="bars" id="ftbars"></div>
+<p>Most of the gain comes in the first 30 steps. After that it keeps improving, more slowly. The first version of this lesson trained for minutes instead of steps and got <em>worse</em> (4.0 → 7.5): it memorised a tiny text. Steps sized to the amount of text fixed it.</p>
+</div>
+
+<h2 id="play">2. Play with it: plan your model</h2>
+<div class="box play"><span class="tag">🎮 Play</span>
+<p>Type your topic and a sentence start. You get the exact command to run, and a guess at how big your training text will be.</p>
+<div class="plan">
+<label for="pTopic">Your topic (a word Simple Wikipedia would know)</label>
+<input type="text" id="pTopic" value="dinosaurs">
+<label for="pPrompt">How should your model start writing?</label>
+<input type="text" id="pPrompt" value="The Tyrannosaurus was">
+<label for="pArts">How many articles you expect it to find (up to 80)</label>
+<input type="range" id="pArts" min="10" max="80" value="70" style="width:100%">
+</div>
+<pre><code id="pCmd"></code></pre>
+<p class="meta" id="pNote"></p>
+</div>
+
+<h2 id="homework">3. Build it</h2>
+<div class="box build"><span class="tag">🛠 Build</span>
+<p>Open <code>project/homework/lesson12_my_model.py</code>. The download (<code>fetch_topic</code>), saving your topic as a dataset (<code>make_topic_set</code>) and the whole two-stage recipe are written for you. You write two small things: which articles to keep, and your model card.</p>
+</div>
+
+<ol class="steps">
+<li><p><strong><code>keep_article(text, min_words=80)</code></strong>: keep an article only if it has at least <code>min_words</code> words and isn't a “List of …” page. Very short pages and lists teach the model almost nothing about how sentences work.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "from lesson12_my_model import *; print(keep_article('word ' * 100), keep_article('word ' * 10), keep_article('List of planets ' + 'word ' * 100))"</code></pre>
+<pre><code>True False False</code></pre>
+<p>If the third one says <code>True</code>, check the start of the text after removing spaces: <code>text.lstrip().startswith("List of")</code>.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> <code>len(text.split())</code> counts the words. Both conditions must be true, so join them with <code>and</code>.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>return len(text.split()) &gt;= ____ and not text.lstrip().startswith(____)</code></pre></details></li>
+
+<li><p><strong><code>model_card(name, topic, before, after, params, steps)</code></strong>: a short text describing your model. Five lines: its name, topic, size, how it was trained, and the loss on unseen topic text before and after. Round the losses to 2 decimals and put commas in the size.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "from lesson12_my_model import *; print(model_card('dino', 'dinosaurs', 5.1234, 3.4, 1234567, 90))"</code></pre>
+<pre><code>Model: dino
+Topic: dinosaurs
+Size: 1,234,567 numbers
+Fine-tuned for 90 steps from the 'base' model
+Loss on unseen dinosaurs text: 5.12 before, 3.40 after</code></pre>
+<p>If you see <code>5.1234</code>, use <code>{before:.2f}</code> in your f-string; for the commas, <code>{params:,}</code>.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> One f-string per line, joined with <code>\n</code>, or one long f-string with <code>\n</code> inside.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>return (f"Model: {name}\nTopic: {____}\nSize: {params:____} numbers\n"
+        f"Fine-tuned for {steps} steps from the 'base' model\n"
+        f"Loss on unseen {topic} text: {before:____} before, {after:.2f} after\n")</code></pre></details></li>
+</ol>
+
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: check it</span>
+<p>From the <code>project</code> folder:</p>
+<pre><code>python check.py 12</code></pre>
+<pre><code>Lesson 12 (lesson12_my_model.py, homework/)
+  ✓ keep_article
+  ✓ model_card
+
+2 of 2 checks passed</code></pre></div>
+
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: make your model</span>
+<p>From <code>homework</code>, with your own topic and sentence start. Plug the computer in. The first time, it also trains the base model (15–20 minutes; on a Mac, <code>caffeinate -i python …</code> stops it falling asleep halfway). Wikipedia asks programs to slow down now and then, so the download can take a few minutes; the code waits politely and carries on. Our real run, on space:</p>
+<pre><code>python lesson12_my_model.py space "The Sun is"</code></pre>
+<pre><code>downloading Simple Wikipedia articles about 'space' (a minute or two)...
+   20 of 80 articles
+   (Wikipedia says slow down; waiting 23 s)
+   ...
+   80 of 80 articles
+71 articles, 59,929 tokens of space text
+
+BEFORE (the general 'base' model): The Sun is a lot of basic punt in the world. The other side is
+one of the square is the largest in the world. The crisis is the best to have the topic for the world,
+the most important sale
+
+fine-tuning for 73 steps (about 10 read-throughs of your topic text)...
+   73 steps, 0.6M tokens in 0.8 min: val loss 3.685
+
+AFTER (your 'space' model): The Sun is a rocket that is the first rocket and astronauts. The rocket is
+a rocket rocket in the NetTA. The rocket was made by the Rolcher Krel for Falcon
+
+Model: space
+Topic: space
+Size: 5,839,360 numbers
+Fine-tuned for 73 steps from the 'base' model
+Loss on unseen space text: 4.26 before, 3.59 after</code></pre>
+<p>Look at what changed: <em>before</em>, the base model wrote about “the world” and “the crisis”. <em>After</em>, everything is rockets, astronauts and Falcon. The loss on space text it never saw dropped from 4.26 to 3.59. Is “The Sun is a rocket” <em>true</em>? No. It learned what space writing <em>sounds</em> like, not facts. That's the honest limit of a 6-million-number model that has read 60,000 tokens about space.</p>
+<p>Your model is saved as <code>runs/&lt;name&gt;.pt</code> and its card as <code>runs/&lt;name&gt;_card.txt</code>. Talk to it any time: <code>python lesson08_generate.py space "Astronauts"</code>. Give it the exam too: <code>python lesson11_quiz.py space</code>.</p></div>
+
+<div class="box build"><span class="tag">🛠 Your own writing</span>
+<p>Want a model that writes like <em>you</em>? Put your own <code>.txt</code> files in <code>project/data/mine/</code> (stories you wrote, school notes, anything; at least a few pages), then:</p>
+<pre><code>python lesson12_my_model.py --mine --name me</code></pre>
+<p>The more text, the better: aim for at least 10,000 words. Only use text you're allowed to use: your own, or books that are out of copyright.</p>
+</div>
+
+<h2 id="challenge">4. Real-world challenge</h2>
+<div class="box world"><span class="tag">🌍 Real-world challenge: two experts</span>
+<p>Make two dedicated models on very different topics, for example <code>dinosaurs</code> and <code>football</code>. Before you run anything, predict:</p>
+<ol>
+<li>Which one will write more sensibly after “The game”? And after “The fossil”?</li>
+<li>Will the dinosaur model's loss on football text go <em>up</em> or <em>down</em> compared with the base model? (Hint: Lesson 10.)</li>
+</ol>
+<p>Then try it. Write down your predictions and what really happened, the way a scientist would. If a result surprises you, that's the interesting part.</p>
+</div>
+
+<h2 id="check">5. Check yourself</h2>
+<details><summary>Why start from the base model instead of training a new model only on your topic?</summary><p>Your topic is only about 60,000 tokens. A new model would memorise it without ever learning English. The base model already learned English from 30 million tokens; fine-tuning just steers it.</p></details>
+<details><summary>Why is the fine-tuning learning rate smaller than in Lesson 7?</summary><p>Big nudges would overwrite what the base model learned (forgetting). Small nudges change its style towards your topic while keeping its English.</p></details>
+<details><summary>Why mix in 20% Simple Wikipedia while fine-tuning?</summary><p>So it keeps practising ordinary English and doesn't forget it while it reads your topic over and over.</p></details>
+<details><summary>Your space model says “The Sun is a rocket”. Did fine-tuning fail?</summary><p>No: its loss on unseen space text dropped from 4.26 to 3.59 and it writes in space language now. A model this small learns how a topic <em>sounds</em>, not reliable facts. Facts need far bigger models and much more reading (Lesson 13).</p></details>
+<details><summary>What's a model card for?</summary><p>So anyone using the model knows what it is, what it learned from and how well it does, before trusting it. Every serious model comes with one.</p></details>
+
+<h2 id="deeper">6. Want to know more?</h2>
+<ul>
+<li><b>This is how real models are made.</b> Every big model starts with pre-training on huge amounts of mixed text, then gets fine-tuned. Companies fine-tune on medical, legal or coding text to make specialists, and on conversations to make chatbots (that's “instruction tuning”, in <a href="13-going-big.html">Lesson 13</a>).</li>
+<li><b>Fine-tuning a giant model is expensive</b>, so people use <b>LoRA</b>: freeze the big model and train a tiny add-on. <a href="../18-robot-brain/13-lora.html">Robo-Helper week 14</a> builds it by hand.</li>
+<li><b>The video's next episode</b> plans exactly the next step: teach Anton to answer questions, with $5,000 of compute and a 1-billion-number model.</li>
+<li>Data quality matters even more at this stage. Stanford's <a href="https://cs336.stanford.edu/">CS336</a> has a whole part on filtering and choosing training data.</li>
+</ul>
+
+<nav class="pager">
+  <a href="11-exam.html"><small>Previous</small>Lesson 11 · Give it an exam</a>
+  <a class="next" href="13-going-big.html"><small>Next</small>Lesson 13 · Going big</a>
+</nav>
+<footer>Build Your Own LLM · Lesson 12 of 13 (homework file: lesson12_my_model.py)</footer>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const pts = [['base, 0 steps', 4.31], ['30 steps', 3.76], ['80 steps', 3.63], ['200 steps', 3.59]];
+  pts.forEach(([label, v]) => {
+    const row = document.createElement('div');
+    const w = Math.round((v - 3) / (4.5 - 3) * 100);
+    row.innerHTML = `<span>${label}</span><span class="b" style="width:${w}%"></span><span>${v.toFixed(2)}</span>`;
+    $('ftbars').appendChild(row);
+  });
+  function plan() {
+    const topic = $('pTopic').value.trim() || 'space';
+    const prompt = $('pPrompt').value.trim() || `The ${topic}`;
+    const name = topic.toLowerCase().replace(/\W+/g, '_');
+    const arts = +$('pArts').value;
+    const tokens = Math.round(arts * 59929 / 71);
+    const steps = Math.max(30, Math.min(600, Math.floor(10 * tokens / (32 * 256))));
+    $('pCmd').textContent = `python lesson12_my_model.py ${topic.includes(' ') ? `"${topic}"` : topic} "${prompt.replace(/"/g, "'")}"`;
+    $('pNote').textContent = `Saved as runs/${name}.pt. About ${arts} articles is roughly ${tokens.toLocaleString()} tokens (going by our space run), so about ${steps} fine-tuning steps: well under a minute on an M4.`;
+  }
+  ['pTopic', 'pPrompt', 'pArts'].forEach(id => $(id).addEventListener('input', plan));
+  plan();
+})();
+</script>
+</body>
+</html>

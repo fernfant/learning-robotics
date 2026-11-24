@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 1 · Guess the next letter by counting</title>
+<link rel="stylesheet" href="../../style.css?v=16">
+<style>
+main p code, main li code, main dd code { overflow-wrap: anywhere; }
+#cText { width: 100%; box-sizing: border-box; font: inherit; min-height: 90px; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
+.bar { display: flex; align-items: center; gap: 8px; margin: 3px 0; font-family: var(--mono); font-size: .9rem; }
+.bar b { width: 2.6em; text-align: right; flex: none; }
+.bar span.fill { height: 16px; background: var(--play); border-radius: 3px; flex: none; }
+.bar small { color: var(--muted); }
+#cLetter, #cWord { font: inherit; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
+#cLetter { width: 3em; text-align: center; }
+#cWord { width: 9em; }
+</style>
+</head>
+<body>
+<main>
+<nav class="crumbs"><a href="../../index.html">LLMs &amp; Robotics</a> › <a href="index.html">Build Your Own LLM</a> › Lesson 1 of 13</nav>
+
+<div class="eyebrow"><span class="track llm">LLM</span>Build Your Own LLM · Lesson 1 of 13</div>
+<h1>Guess the next letter by counting</h1>
+<p class="lede">Every LLM, from yours to Claude, does one job: look at some text and guess what comes next. Today you build the simplest model that does it, with no neural network at all. It just counts which letter follows which, then invents new words.</p>
+<div class="card note" id="journey"><strong>Lesson 1 of 13.</strong> So far your model: ✓ has a toolkit (PyTorch) ✓ knows which chip to run on ✓ has 20 MB of real text to read. <strong>Today</strong> it learns to guess the next letter, invents words, and measures its own surprise: the <em>loss</em>. Next: <a href="02-tokens.html">Lesson 2 · Text into numbers: your own tokenizer</a>.</div>
+
+<div class="facts">
+  <div><b>Time</b>1–2 hours</div>
+  <div><b>You'll need</b>lesson 0 done, and <code>data/simple.txt</code> downloaded</div>
+  <div><b>New words</b>bigram, probability, sampling, loss</div>
+  <div><b>Homework file</b><code>lesson01_counting.py</code></div>
+</div>
+
+<section class="kid" id="start">
+<h2>Start here</h2>
+<p class="big">A table of "which letter comes after which" is already a language model: it guesses the next letter, and you can roll dice with it to write.</p>
+<p>Think of playing hangman. If you see <code>q _</code>, you shout "u!" straight away, because you've seen thousands of words and "q" is nearly always followed by "u". You never learned a rule. You just saw a lot of examples. Our model does the same, by counting.</p>
+<dl>
+<dt>Bigram</dt><dd>A pair of neighbours: "th", "he", "qu". A bigram model only looks at the last letter to guess the next.</dd>
+<dt>Probability</dt><dd>A chance between 0 and 1. All the chances for "what comes next" add up to 1.</dd>
+<dt>Sampling</dt><dd>Picking the next letter with a weighted dice roll: likely letters come up often, rare ones sometimes.</dd>
+<dt>Loss (surprise)</dt><dd>How surprised the model is by the real next letter, averaged. Low = "I expected that". Every LLM learns by making this number smaller.</dd>
+</dl>
+</section>
+
+<h2 id="idea">1. The idea</h2>
+<div class="box idea"><span class="tag">💡 The idea: count the pairs</span>
+<p>Put a dot at the start and end of every word, so the model also learns how words begin and finish. Then count every neighbouring pair:</p>
+<pre><code>"cat"  →  .cat.  →  pairs  .c  ca  at  t.</code></pre>
+<p>Do that for 200,000 words of Simple English Wikipedia and you get a big table of counts. Turn each row into chances and here is what it learned (real output):</p>
+<pre><code>after 'q': u 87%, i 5%, . 4%, a 4%
+after 't': h 29%, . 18%, e 13%, i 10%
+after 'h': e 48%, . 13%, a 12%, i 11%</code></pre>
+<p>The <code>.</code> means "the word ends here". So 18% of the time, a "t" is the last letter of a word (cat, it, that). Nobody told it about "th". It found it by counting.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: write by rolling dice</span>
+<p>To invent a word: start at <code>.</code>, roll a dice weighted by the chances after <code>.</code>, write that letter, then roll again using the row for <em>that</em> letter. Stop when the dice says <code>.</code>.</p>
+<pre><code>.  →  p (rolled)  →  r  →  o  →  w  →  ...  →  .   gives "prow..."</code></pre>
+<p>Ten real words it made up:</p>
+<pre><code>aman, plissalis, wadarorcofrofru, of, prowiviknd, wrs, st, rsasthes, asopher, coronao</code></pre>
+<p>Some sound almost English ("asopher", "coronao"), some don't ("wrs"). That's because it only remembers <em>one</em> letter. After "r" it has no idea it already wrote "wad-a-r-o-r". Real LLMs remember thousands of tokens back. Getting from one letter of memory to that is what the rest of this chapter is about.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: surprise, the most important number in AI</span>
+<p>How do we score a model? Show it real text and ask: what chance did you give to what really came next? A big chance means little surprise. We measure surprise as <b>−log(chance)</b>:</p>
+<div class="table-wrap"><table>
+<tr><th>chance given to the right letter</th><th>surprise −log(p)</th></tr>
+<tr><td class="num">1.00</td><td class="num">0.00</td></tr>
+<tr><td class="num">0.50</td><td class="num">0.69</td></tr>
+<tr><td class="num">0.10</td><td class="num">2.30</td></tr>
+<tr><td class="num">0.01</td><td class="num">4.61</td></tr>
+</table></div>
+<p>Average it over every letter of a word and you get the word's surprise. Real scores from your model:</p>
+<pre><code>the      1.31
+robot    2.87
+banana   2.36
+xqzvk    7.19</code></pre>
+<p>This average surprise is called the <b>loss</b>. From now on, every model you build gets a loss, and <em>training means making the loss smaller</em>. When the video's creator checked whether his YouTube-trained model knew science, he measured exactly this: which answer surprised the model least.</p>
+</div>
+
+<h2 id="play">2. Play with it</h2>
+<div class="box play"><span class="tag">🎮 Play: count, then invent</span>
+<p class="legend">Type or paste any words. The page counts every letter pair, the same way your Python will. Pick a letter to see what follows it, then invent words. <code>.</code> means "end of word".</p>
+<p><label for="cText">Text to learn from:</label><br>
+<textarea id="cText">the cat sat on the mat and the dog sat on the log then the robot saw the cat and the hat on the mat</textarea></p>
+<p><label for="cLetter">After the letter </label><input id="cLetter" value="t" maxlength="1"> <span class="legend" id="cTotal"></span></p>
+<div class="demo" id="cBars"></div>
+<p><button id="cInvent">Invent 8 words</button></p>
+<p><b>Invented:</b> <span id="cWords">–</span></p>
+<p><label for="cWord">Surprise for the word </label><input id="cWord" value="that"> <b id="cSurp">–</b></p>
+</div>
+<p><strong>Try this:</strong> paste a paragraph from a book and invent again: the words get more English-looking. Type a word in another language. Check the surprise of a word that's in the text versus one that isn't. Pick <code>.</code> as the letter to see how words start.</p>
+
+<h2 id="homework">3. Build it</h2>
+<div class="box build"><span class="tag">🛠 Build</span>
+<p>Open <code>project/homework/lesson01_counting.py</code>. No PyTorch today: plain Python. <code>load_words</code> (reads <code>data/simple.txt</code> and keeps 200,000 lowercase words) and the part that prints everything are written for you. You write four functions, in order, testing each from the <code>homework</code> folder.</p>
+</div>
+
+<ol class="steps">
+<li><p><strong><code>count_pairs(words)</code></strong>: for every word, add a <code>.</code> at both ends, then count every neighbouring pair. Return a dict: letter → counts of the letters after it. <code>count_pairs(["hi"])</code> gives <code>{".": {"h": 1}, "h": {"i": 1}, "i": {".": 1}}</code>.</p>
+<p><strong>New Python:</strong> <code>defaultdict(Counter)</code> is a dict that makes an empty counter the first time you use a new key, so <code>counts[a][b] += 1</code> just works. And <code>zip(w, w[1:])</code> walks through neighbours: for <code>".hi."</code> it gives <code>(".", "h")</code>, <code>("h", "i")</code>, <code>("i", ".")</code>.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "from lesson01_counting import *; c = count_pairs(['hi', 'ha']); print(dict(c['.']), dict(c['h']), dict(c['i']))"</code></pre>
+<pre><code>{'h': 2} {'i': 1, 'a': 1} {'.': 1}</code></pre>
+<p>If the last one is <code>{}</code>, you forgot the <code>.</code> at the <em>end</em> of each word.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> Make the counter, loop over words, wrap each one as <code>"." + w + "."</code>, loop over its pairs, add 1.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>counts = defaultdict(Counter)
+for w in words:
+    w = "." + w + ____
+    for a, b in zip(w, w[____:]):
+        counts[a][b] += 1
+return counts</code></pre></details></li>
+
+<li><p><strong><code>next_probs(counts, letter)</code></strong>: turn the counts after <code>letter</code> into chances that add up to 1. Divide each count by the row's total. If after "q" we counted <code>{"u": 9, "a": 1}</code>, return <code>{"u": 0.9, "a": 0.1}</code>.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "from lesson01_counting import *; c = count_pairs(['hi', 'ha']); print(next_probs(c, 'h'), next_probs(c, '.'))"</code></pre>
+<pre><code>{'i': 0.5, 'a': 0.5} {'h': 1.0}</code></pre>
+<p>If you see <code>{'i': 1, 'a': 1}</code>, you returned the counts without dividing.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> <code>sum(row.values())</code> is the total.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>row = counts[letter]
+total = sum(row.____())
+return {k: v / ____ for k, v in row.items()}</code></pre></details></li>
+
+<li><p><strong><code>make_word(counts, rng, max_len=15)</code></strong>: invent a word. Start with <code>cur = "."</code>. Again and again: get the chances after <code>cur</code>, roll the weighted dice with <code>rng.choices(list(p), weights=list(p.values()))[0]</code>, stop if it gives <code>"."</code>, otherwise add the letter. Stop at 15 letters too, so it can't go on for ever. Return the word without dots.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "import random; from lesson01_counting import *; c = count_pairs(['cat', 'car', 'bat', 'bar', 'tab']); r = random.Random(0); print([make_word(c, r) for _ in range(8)])"</code></pre>
+<pre><code>['tar', 'bar', 'babatar', 'tab', 'cab', 'bar', 'tar', 'car']</code></pre>
+<p>"tar" and "cab" were never in the list: it invented them. If your words are different, check you call <code>rng.choices</code> exactly once per letter (not <code>random.choices</code>, and not an extra roll), or the dice rolls shift. If you get dots in your words, you added the letter before checking for <code>"."</code>.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> A <code>while len(word) &lt; max_len:</code> loop, with a <code>break</code> when the roll is <code>"."</code>.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>word, cur = "", "."
+while len(word) &lt; max_len:
+    p = next_probs(counts, ____)
+    cur = rng.choices(list(p), weights=list(p.values()))[0]
+    if cur == ____:
+        break
+    word += cur
+return word</code></pre></details></li>
+
+<li><p><strong><code>surprise(counts, word)</code></strong>: the loss for one word. Wrap it in dots. For every pair <code>(a, b)</code>, take the chance of <code>b</code> after <code>a</code> and add up <code>-math.log(chance)</code>. A pair it has never seen counts as chance <code>1e-6</code> (one in a million), and so does a letter it has never seen at all. Return the total divided by the number of pairs.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "from lesson01_counting import *; c = count_pairs(['hi', 'ha']); print(round(surprise(c, 'hi'), 3), round(surprise(c, 'zz'), 2))"</code></pre>
+<pre><code>0.231 13.82</code></pre>
+<p>"hi" has 3 pairs with chances 1, 0.5 and 1, so (0 + 0.693 + 0) ÷ 3 = 0.231. If you get <code>0.693</code>, you added up but didn't divide. If "zz" crashes with <code>KeyError</code> or <code>ZeroDivisionError</code>, handle a letter with no counts: use <code>1e-6</code>.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> <code>next_probs(counts, a).get(b, 1e-6)</code> gives <code>1e-6</code> if <code>b</code> never followed <code>a</code>. But if <code>a</code> itself was never seen, <code>counts[a]</code> is empty: check <code>if counts[a]</code> first.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>w = "." + word + "."
+total = 0.0
+for a, b in zip(w, w[1:]):
+    p = next_probs(counts, a).get(b, 1e-6) if counts[a] else ____
+    total += -math.log(____)
+return total / (len(w) - ____)</code></pre></details></li>
+</ol>
+
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: mark it, then run the whole file</span>
+<p>From the <code>project</code> folder:</p>
+<pre><code>python check.py 1</code></pre>
+<pre><code>Lesson 1 (lesson01_counting.py, homework/)
+  ✓ count_pairs
+  ✓ next_probs
+  ✓ make_word
+  ✓ surprise
+
+4 of 4 checks passed</code></pre>
+<p>Then <code>cd homework</code> and <code>python lesson01_counting.py</code>. It takes a second or two:</p>
+<pre><code>Counted letter pairs in 200,000 words.
+
+   after 'q': u 87%, i 5%, . 4%, a 4%
+   after 't': h 29%, . 18%, e 13%, i 10%
+   after 'h': e 48%, . 13%, a 12%, i 11%
+
+Ten brand-new words, invented by counting:
+   aman, plissalis, wadarorcofrofru, of, prowiviknd, wrs, st, rsasthes, asopher, coronao
+
+How surprised is it? (lower = more word-like)
+   the      1.31
+   robot    2.87
+   banana   2.36
+   xqzvk    7.19</code></pre>
+<p>Your numbers and words should match exactly, because the dice use a fixed seed (<code>random.Random(1)</code>) and the same downloaded text.</p>
+</div>
+
+<h2 id="challenge">4. Real-world challenge</h2>
+<div class="box world"><span class="tag">🌍 Real-world challenge: a counting model on paper</span>
+<ol>
+<li>Pick a page of a book. Count, by hand, what follows every "e" on the page (tally marks are fine). Which letter wins? How often is "e" the last letter of a word?</li>
+<li>Predict first, then try in Python: change the <code>for w in [...]</code> list at the bottom of the file to include your own name. Is your name surprising to the model? Why?</li>
+<li>Change <code>random.Random(1)</code> to <code>random.Random(2)</code>. Do you get ten different words? Are they any better?</li>
+</ol>
+<p><strong>The lesson:</strong> counting finds real patterns ("q" then "u"), but it only remembers one letter, so its words wander. More memory needs a smarter model, not just more counting.</p>
+</div>
+
+<h2 id="check">5. Check yourself</h2>
+<details><summary>Why do we add a <code>.</code> at both ends of every word?</summary><p>The start dot teaches the model how words <em>begin</em> (row <code>.</code>); the end dot teaches it when to <em>stop</em>. Without the end dot, <code>make_word</code> would never pick "end" and every word would run to 15 letters.</p></details>
+<details><summary>Predict: the surprise for a word where every pair has chance 1?</summary><p><code>0</code>. −log(1) = 0. The model was completely certain every time, and right.</p></details>
+<details><summary>Why is "xqzvk" so surprising (7.19)?</summary><p>Its pairs (x then q, q then z, and so on) almost never happen in English, so the chances are tiny and −log of a tiny chance is big. Unseen pairs count as one in a million, which is a surprise of about 13.8 each.</p></details>
+<details><summary>Why are some invented words silly, like "wadarorcofrofru"?</summary><p>The model only looks at the last letter. It can't remember that the word is already long or that it already wrote "ro" twice. More memory (context) fixes that; the later lessons give it hundreds of tokens of memory.</p></details>
+<details><summary>What is "the loss"?</summary><p>The average surprise (−log of the chance given to what really came next). Training any LLM means changing its numbers so this gets smaller on real text.</p></details>
+
+<h2 id="deeper">6. Want to know more?</h2>
+<details><summary>How the real thing differs</summary>
+<p>Your model: 27 symbols (a–z and the dot), one letter of memory, a table of counts. GPT-2: 50,257 tokens (word pieces, next lesson), 1,024 tokens of memory, and 124 million learned numbers instead of counts. The video's model, Anton, had about 230 million. But the job is identical: give every possible next token a chance, and be scored by the average surprise.</p>
+<p>Why not just count longer histories ("after <em>the ca</em>, what comes next")? With 4,096 tokens and a memory of 256 tokens back, there are far more possible histories than atoms in the universe. You'd never see most of them even once. Lesson 4 replaces counting with learning, which can share what it learned between similar histories.</p></details>
+<details><summary>Where this connects</summary>
+<ul>
+<li>Robo-Helper <a href="../18-robot-brain/08-words-as-numbers.html">week 7: next-word model</a> did this with whole words instead of letters, and used it to fix typos.</li>
+<li>Robo-Helper <a href="../18-robot-brain/15-tiny-lm.html">week 8: a tiny language model</a> introduced surprise as the loss.</li>
+<li><a href="../06-30u30/25-scaling-laws.html">30u30: scaling laws</a>: what happens to the loss as models and data grow.</li>
+</ul></details>
+<details><summary>Further reading</summary>
+<ul>
+<li>Andrej Karpathy builds this exact letter-pair model (and much more) in his "makemore" videos: <a href="https://www.youtube.com/@AndrejKarpathy">his YouTube channel</a>.</li>
+<li><a href="https://cs336.stanford.edu/">Stanford CS336</a> and <a href="https://sebastianraschka.com/llms-from-scratch">Raschka's book</a> go from here to full GPTs.</li>
+<li>The video: <a href="https://www.youtube.com/watch?v=1APea4j471c">I Trained an LLM on 1.1M YouTube Videos</a>.</li>
+</ul></details>
+
+<nav class="pager">
+  <a href="00-setup.html"><small>Previous</small>Lesson 0 · Setup: your toolkit and your GPU</a>
+  <a class="next" href="02-tokens.html"><small>Next</small>Lesson 2 · Text into numbers: your own tokenizer</a>
+</nav>
+<footer>Build Your Own LLM · Lesson 1 of 13 (homework file: lesson01_counting.py)</footer>
+</main>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var counts = {};
+  function count() {
+    counts = {};
+    var words = $("cText").value.toLowerCase().match(/[a-z]+/g) || [];
+    words.forEach(function (w) {
+      w = "." + w + ".";
+      for (var i = 0; i < w.length - 1; i++) {
+        var a = w[i], b = w[i + 1];
+        counts[a] = counts[a] || {};
+        counts[a][b] = (counts[a][b] || 0) + 1;
+      }
+    });
+  }
+  function bars() {
+    var L = ($("cLetter").value || ".").toLowerCase(), row = counts[L] || {};
+    var keys = Object.keys(row).sort(function (a, b) { return row[b] - row[a]; });
+    var total = keys.reduce(function (s, k) { return s + row[k]; }, 0);
+    $("cTotal").textContent = total ? "seen " + total + " times" : "never seen";
+    $("cBars").innerHTML = "";
+    keys.forEach(function (k) {
+      var d = document.createElement("div"), p = row[k] / total;
+      d.className = "bar";
+      d.innerHTML = "<b>" + (k === "." ? "end" : k) + "</b><span class='fill' style='width:" + Math.round(p * 180) + "px'></span><small>" + row[k] + " (" + Math.round(p * 100) + "%)</small>";
+      $("cBars").appendChild(d);
+    });
+  }
+  function roll(row) {
+    var keys = Object.keys(row), total = 0, i;
+    for (i = 0; i < keys.length; i++) total += row[keys[i]];
+    var r = Math.random() * total;
+    for (i = 0; i < keys.length; i++) { r -= row[keys[i]]; if (r < 0) return keys[i]; }
+    return keys[keys.length - 1];
+  }
+  function invent() {
+    var w = "", cur = ".";
+    while (w.length < 15 && counts[cur]) {
+      cur = roll(counts[cur]);
+      if (cur === ".") break;
+      w += cur;
+    }
+    return w;
+  }
+  function surprise() {
+    var w = "." + $("cWord").value.toLowerCase().replace(/[^a-z]/g, "") + ".", total = 0;
+    for (var i = 0; i < w.length - 1; i++) {
+      var row = counts[w[i]], p = 1e-6;
+      if (row && row[w[i + 1]]) {
+        var t = 0;
+        for (var k in row) t += row[k];
+        p = row[w[i + 1]] / t;
+      }
+      total += -Math.log(p);
+    }
+    $("cSurp").textContent = (total / (w.length - 1)).toFixed(2);
+  }
+  function update() { count(); bars(); surprise(); }
+  $("cText").oninput = update;
+  $("cLetter").oninput = bars;
+  $("cWord").oninput = surprise;
+  $("cInvent").onclick = function () {
+    var out = [];
+    for (var i = 0; i < 8; i++) out.push(invent() || "(empty)");
+    $("cWords").textContent = out.join(", ");
+  };
+  update();
+})();
+</script>
+</body>
+</html>

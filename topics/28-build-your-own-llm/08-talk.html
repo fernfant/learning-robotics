@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 8 · Make it talk</title>
+<link rel="stylesheet" href="../../style.css?v=16">
+<style>
+main p code, main li code, main dd code { overflow-wrap: anywhere; }
+.sm-ctl label { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; margin-top: 8px; }
+.sm-row { display: grid; grid-template-columns: 4.5em 1fr 3.6em; gap: 8px; align-items: center; margin: 4px 0; }
+.sm-row .bar { height: 14px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.sm-row .bar i { display: block; height: 100%; background: var(--play); }
+.sm-row.cut { color: var(--muted); }
+.sm-row b { text-align: right; font-variant-numeric: tabular-nums; }
+.sm-btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+</style>
+</head>
+<body>
+<main>
+<nav class="crumbs"><a href="../../index.html">LLMs &amp; Robotics</a> › <a href="index.html">Build Your Own LLM</a> › Lesson 8 of 13</nav>
+
+<div class="eyebrow"><span class="track llm">LLM</span>Build Your Own LLM · Lesson 8 of 13</div>
+<h1>Make it talk</h1>
+<p class="lede">Your trained model gives a score to every one of its 4,096 tokens. Today you turn those scores into a choice, one token at a time, and your model writes its first sentences. They'll be funny. You'll also find out exactly why.</p>
+
+<div class="card note" id="journey"><strong>Lesson 8 of 13.</strong> So far your model: ✓ has your own tokenizer ✓ looks back with attention ✓ is a whole GPT ✓ has read Simple Wikipedia for 10 minutes (validation loss 4.00, saved in <code>runs/simple.pt</code>). <strong>Today</strong> it writes. Next: <a href="09-modern.html">Lesson 9 · Modern upgrades: RMSNorm, SwiGLU and RoPE</a>.</div>
+
+<div class="facts">
+  <div><b>Time</b>1–1½ hours</div>
+  <div><b>You'll need</b>Your venv and <code>runs/simple.pt</code> from Lesson 7</div>
+  <div><b>New words</b>logit, sampling, temperature, top-k</div>
+  <div><b>Homework file</b><code>lesson08_generate.py</code></div>
+</div>
+
+<section class="kid" id="start">
+<h2>Start here</h2>
+<p class="big">To write, the model scores every possible next token, we roll a weighted dice to pick one, add it to the text, and go again.</p>
+<p>Imagine a bag of coloured marbles where the likely words have lots of marbles and the unlikely ones just a few. You shake the bag and pull one out. <strong>Temperature</strong> changes how lopsided the bag is: cold makes the favourite fill almost the whole bag; hot evens things out. <strong>Top-k</strong> throws away every colour except the k most common before you pull.</p>
+<dl>
+<dt>Logit</dt><dd>The raw score the model gives a token. Softmax turns scores into chances.</dd>
+<dt>Sampling</dt><dd>Picking a token at random, but weighted by its chance.</dd>
+<dt>Temperature</dt><dd>Divide the scores by it before softmax. Low = careful, high = wild.</dd>
+<dt>Top-k</dt><dd>Only the k best-scoring tokens may be picked.</dd>
+</dl>
+</section>
+
+<h2 id="idea">1. The idea</h2>
+<div class="box idea"><span class="tag">💡 The idea: the writing loop</span>
+<pre><code>"Hi, my name is"  → tokens → model → 4,096 scores for the next token
+                                      │  ÷ temperature
+                                      │  keep the top k
+                                      │  softmax → chances
+                                      ▼  roll the dice
+"Hi, my name is a" → tokens → model → 4,096 scores → … again, 60 times</code></pre>
+<p>The model only ever sees its last 256 tokens (its window from Lesson 6). <code>generate</code> is written for you: it runs this loop and stops early if the model picks token 0, the "end of document" marker.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: what your model really thinks comes next</span>
+<p>These are the real top 10 next tokens your 10-minute model gives after "Hi, my name is" (worked out on the CPU from <code>runs/simple.pt</code>), with their chances out of all 4,096 tokens:</p>
+<div class="table-wrap"><table>
+<tr><th>next token</th><th>score</th><th>chance</th></tr>
+<tr><td><code>␣a</code></td><td>8.83</td><td>0.265</td></tr>
+<tr><td><code>␣the</code></td><td>8.32</td><td>0.160</td></tr>
+<tr><td><code>␣an</code></td><td>7.40</td><td>0.063</td></tr>
+<tr><td><code>␣used</code></td><td>6.81</td><td>0.035</td></tr>
+<tr><td><code>␣"</code></td><td>6.66</td><td>0.030</td></tr>
+<tr><td><code>␣one</code></td><td>6.42</td><td>0.024</td></tr>
+<tr><td><code>␣made</code></td><td>6.41</td><td>0.024</td></tr>
+<tr><td><code>␣also</code></td><td>6.04</td><td>0.016</td></tr>
+<tr><td><code>␣very</code></td><td>6.02</td><td>0.016</td></tr>
+<tr><td><code>␣called</code></td><td>5.39</td><td>0.009</td></tr>
+</table></div>
+<p>(<code>␣</code> marks a space at the start of the token.) No names at all! The top pick is "a". Why? It has only ever read Simple Wikipedia, where almost every page starts "<em>Something</em> is a …": "A frog is a small animal…". It has learned that after "is" comes "a" or "the". It has never seen anyone introduce themselves.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: temperature, with numbers</span>
+<p>Take four made-up scores <code>[1, 3, 2, -1]</code>. Softmax them as they are (temperature 1), and again after dividing by 5 (temperature 5):</p>
+<div class="table-wrap"><table>
+<tr><th>token</th><td>0</td><td>1</td><td>2</td><td>3</td></tr>
+<tr><th>temperature 1</th><td>0.09</td><td>0.66</td><td>0.24</td><td>0.01</td></tr>
+<tr><th>temperature 5</th><td>0.23</td><td>0.34</td><td>0.28</td><td>0.15</td></tr>
+</table></div>
+<p>Hot (5) evens the chances out, so token 3 gets picked 15% of the time instead of 1%. Cold (below 1) does the opposite. Temperature 0 is a special case: no dice at all, always the top score. That sounds safe, but it tends to get stuck repeating the same phrase. Our default is 0.8: a little careful, still varied.</p>
+<p><strong>Top-k</strong> guards the long tail. Even at 1% each, 4,000 bad tokens add up to a lot of chances to say something silly. <code>generate</code> uses <code>top_k=40</code>: only the 40 best may be picked.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: what it writes (real output)</span>
+<p>Your finished <code>python lesson08_generate.py</code> writes three samples (seeds 0, 1, 2) starting "Hi, my name is". Real output from the 10-minute model:</p>
+<pre><code>model 'simple' (trained on simple, val loss 4.00), temperature 0.8
+
+1) Hi, my name is a drama. It comes from Linda and Linda!. The name comes from Sinda. According to the canton is Cinducas, the name for its name, the name of the name, it is used to the name (sop
+
+2) Hi, my name is a group of people. They are very popular. They are usually very popular to do not like each other. They have a more like their most common time. These often have a lot of micropsids. In their music group, the group they are found that included. This group is
+
+3) Hi, my name is a mir frog that is used for women and dark-house. It is a biggest camera. This is one of most popular in the world. It is the most important legs of the world is the frog in its world. The group's</code></pre>
+<p>And <code>python lesson08_generate.py simple "The moon is"</code>, sample 3:</p>
+<pre><code>3) The moon is made by a fernings but the battle and is the universe. The lions of the battle is a ship. It is the most commonly known as theory that makes the tight is the bought or the federal.
+
+References
+
+F</code></pre>
+<p><strong>Be honest about it.</strong> The grammar is mostly right, it sounds like an encyclopaedia, and it even adds a "References" heading like a Wikipedia page. But it means almost nothing. It invents words ("fernings", "micropsids") from token pieces, and it can't hold a thought for more than a sentence. That's what 5.8 million numbers, 1.5 million tokens of text and 12 minutes on a laptop buys. Green Code's models had about 40 times more numbers and read about 270 times more text, for about $30 each, and wrote far more sensibly. In Lesson 10 you'll see how much the <em>kind</em> of text changes the voice.</p>
+</div>
+
+<h2 id="play">2. Play with it</h2>
+<div class="box play"><span class="tag">🎮 Play: temperature and top-k</span>
+<p class="legend">The 10 real scores from the table above, for "Hi, my name is ___". (The real model also has 4,086 other tokens; here we pretend these 10 are all there is.) Move the sliders and watch the chances change, then roll the dice.</p>
+<div class="demo sm-ctl">
+<label for="smT">Temperature <span id="smTv"></span></label><input type="range" id="smT" min="0" max="2" step="0.1" value="0.8">
+<label for="smK">Top-k <span id="smKv"></span></label><input type="range" id="smK" min="1" max="10" step="1" value="10">
+</div>
+<div id="smBars"></div>
+<div class="sm-btns"><button id="smRoll">Roll once</button><button id="smMany">Roll 100 times</button></div>
+<p id="smOut"><b>Hi, my name is</b> …</p>
+</div>
+<p><strong>Try this.</strong> Set temperature to 0: "a" every time. Push it to 2: "called" and "very" start turning up. Set top-k to 1: same as temperature 0, whatever the temperature. Set top-k to 3 and roll 100 times: only "a", "the" and "an" ever appear.</p>
+
+<h2 id="homework">3. Build it</h2>
+<div class="box build"><span class="tag">🛠 Build</span>
+<p>Open <code>project/homework/lesson08_generate.py</code>. <code>generate</code>, the writing loop, is written for you. You write the one function it calls for every token: <code>sample_next</code>. It needs <code>runs/simple.pt</code> from Lesson 7 to run the whole file.</p>
+</div>
+
+<ol class="steps">
+<li><p><strong><code>sample_next(logits, temperature=1.0, top_k=None, gen=None)</code></strong>: take a list of scores and return the chosen token number (an <code>int</code>). Four parts, in order: temperature 0 means just return the top score's index; otherwise divide by the temperature; if <code>top_k</code> is set, turn every score below the k-th best into minus infinity; softmax, then <code>torch.multinomial</code> rolls the weighted dice.</p>
+<p>Test it bit by bit with the four scores from section 1. First temperature 0:</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: temperature 0</span>
+<pre><code>python -c "import torch; from lesson08_generate import *; print(sample_next(torch.tensor([1.0, 3.0, 2.0, -1.0]), 0))"</code></pre>
+<pre><code>1</code></pre>
+<p>Index 1 has the top score (3.0). If you see <code>ZeroDivisionError</code> or <code>nan</code>, you divided by the temperature before checking for 0. If you see <code>tensor(1)</code>, wrap it in <code>int(...)</code>.</p></div>
+<p>Then top-k: with <code>top_k=2</code>, only tokens 1 and 2 may ever come out.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: top-k</span>
+<pre><code>python -c "import torch; from lesson08_generate import *; print([sample_next(torch.tensor([1.0, 3.0, 2.0, -1.0]), 1.0, 2, torch.Generator().manual_seed(i)) for i in range(10)])"</code></pre>
+<pre><code>[1, 1, 1, 1, 2, 1, 1, 1, 2, 2]</code></pre>
+<p>A 0 or 3 in the list means top-k isn't cutting anything. Different 1s and 2s but no 0s or 3s means the cut works but you didn't pass <code>generator=gen</code> to <code>torch.multinomial</code>.</p></div>
+<p>Then a hot temperature, no top-k: everything can happen.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: temperature 5</span>
+<pre><code>python -c "import torch; from lesson08_generate import *; print([sample_next(torch.tensor([1.0, 3.0, 2.0, -1.0]), 5.0, None, torch.Generator().manual_seed(i)) for i in range(10)])"</code></pre>
+<pre><code>[2, 0, 1, 0, 2, 1, 3, 1, 2, 3]</code></pre>
+<p>If you only see 1s and 2s, you probably multiplied by the temperature instead of dividing.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> <code>torch.topk(logits, k).values</code> is the k biggest scores, biggest first, so <code>[-1]</code> is the k-th best. <code>logits.masked_fill(logits &lt; kth, float("-inf"))</code> knocks out everything below it. Use <code>min(top_k, logits.numel())</code> so a big k can't crash on a short list.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>if temperature == 0:
+    return int(logits.____())
+logits = logits / ____
+if top_k:
+    kth = torch.topk(logits, min(top_k, logits.numel())).values[____]
+    logits = logits.masked_fill(logits &lt; kth, float("-inf"))
+probs = F.softmax(logits, dim=-1)
+return int(torch.multinomial(____, 1, generator=gen))</code></pre></details></li>
+</ol>
+
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: the whole lesson</span>
+<p>From the <code>project</code> folder, <code>python check.py 8</code>:</p>
+<pre><code>Lesson 8 (lesson08_generate.py, homework/)
+  ✓ temperature 0
+  ✓ top_k
+  ✓ sampling
+
+3 of 3 checks passed</code></pre>
+<p>Then from <code>homework</code>, <code>python lesson08_generate.py</code>. It loads <code>runs/simple.pt</code> and writes three samples, like the real output in section 1. Your model was trained separately, so your sentences will be different, but they should have the same Wikipedia feel. Then try your own prompts and temperatures:</p>
+<pre><code>python lesson08_generate.py simple "The moon is"
+python lesson08_generate.py simple "Hi, my name is" --temp 0.3
+python lesson08_generate.py simple "Hi, my name is" --temp 1.5</code></pre>
+<p>If it says <code>FileNotFoundError</code> about <code>simple.pt</code>, go back and finish the Lesson 7 training run.</p>
+</div>
+
+<h2 id="challenge">4. Real-world challenge</h2>
+<div class="box world"><span class="tag">🌍 Real-world challenge: be the sampler</span>
+<ol>
+<li>Write "a", "the", "an", "used", "one" on slips of paper. Put in 8 slips of "a", 5 of "the", 2 of "an", 1 of "used", 1 of "one" (roughly the real chances). Draw 10 times, putting the slip back each time, and write "Hi, my name is ___" each time. That's temperature 1.</li>
+<li>Now "cool it down": take out everything except the "a" slips. What do your 10 sentences look like? That's temperature 0.</li>
+<li>Predict first: with <code>--temp 1.5</code>, will the samples be more or less sensible than at 0.8? Will you see more invented words? Then run it and check.</li>
+</ol>
+</div>
+
+<h2 id="check">5. Check yourself</h2>
+<details><summary>Why does it start "Hi, my name is a …" instead of a name?</summary><p>It only read Simple Wikipedia, where pages start "X is a …". After "is", "a" is its top guess (0.265). It has never seen people introduce themselves.</p></details>
+<details><summary>What does temperature 0 do, and what's the downside?</summary><p>Always the top-scoring token, no dice. It's predictable, but it often gets stuck repeating itself, and every run gives the same text.</p></details>
+<details><summary>Why have top-k at all, if the bad tokens have tiny chances?</summary><p>There are thousands of them. Tiny chances added up across thousands of tokens and dozens of steps make a silly pick likely somewhere. Top-k removes them completely.</p></details>
+<details><summary>With <code>top_k=1</code>, does temperature matter?</summary><p>No (as long as it's not 0, which skips everything anyway). Only one token survives the cut, so it gets chance 1.</p></details>
+<details><summary>Why does the text drift off into nonsense after a sentence or two?</summary><p>The model is tiny (5.8 million numbers) and read only about 1.5 million tokens of text, so it has learned the patterns of sentences but not how to keep track of an idea. Bigger models trained on far more text, like the video's, hold on much longer.</p></details>
+
+<h2 id="deeper">6. Want to know more?</h2>
+<details><summary>How the real thing differs</summary>
+<p>Real chatbots use the same loop with a few extras. Top-p ("nucleus") sampling keeps the smallest group of tokens whose chances add up to, say, 0.9, instead of a fixed k. Repetition penalties lower the scores of tokens already used. A <em>KV cache</em> keeps each earlier token's keys and values, so the model doesn't redo the whole window for every new token, which our <code>generate</code> does. Our model and Green Code's are <em>base models</em>: they only continue text. Assistants like Claude are then trained further on conversations and on which answers people prefer, which is why they reply instead of carrying on your sentence.</p></details>
+<details><summary>Links</summary>
+<ul>
+<li>Robo-Helper: <a href="../18-robot-brain/15-tiny-lm.html">a tiny language model</a> (greedy writing, and hallucination), <a href="../18-robot-brain/12-preferences.html">learning from preferences</a>, <a href="../18-robot-brain/13-lora.html">LoRA fine-tuning</a>, <a href="../18-robot-brain/16-speed.html">how fast is the brain?</a>.</li>
+<li><a href="../26-visual-explainers.html">Visual explainers</a>: the Transformer Explainer has a temperature slider on a real GPT-2.</li>
+<li>The video: <a href="https://www.youtube.com/watch?v=1APea4j471c">I Trained an LLM on 1.1M YouTube Videos</a>. <a href="https://www.youtube.com/@AndrejKarpathy">Karpathy's videos</a>. <a href="https://sebastianraschka.com/llms-from-scratch">Raschka's book</a>, chapter 5. <a href="https://cs336.stanford.edu/">Stanford CS336</a>.</li>
+</ul></details>
+
+<nav class="pager">
+  <a href="07-training.html"><small>Previous</small>Lesson 7 · Training for real</a>
+  <a class="next" href="09-modern.html"><small>Next</small>Lesson 9 · Modern upgrades: RMSNorm, SwiGLU and RoPE</a>
+</nav>
+<footer>Build Your Own LLM · Lesson 8 of 13 (homework file: lesson08_generate.py)</footer>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  // real scores from runs/simple.pt after "Hi, my name is" (top 10 of 4,096)
+  const TOK = ['a', 'the', 'an', 'used', '"', 'one', 'made', 'also', 'very', 'called'];
+  const SC = [8.83, 8.32, 7.40, 6.81, 6.66, 6.42, 6.41, 6.04, 6.02, 5.39];
+  let probs = [];
+
+  function chances(t, k) {
+    const kth = [...SC].sort((a, b) => b - a)[k - 1];
+    if (t === 0) { const best = SC.indexOf(Math.max(...SC)); return SC.map((_, i) => i === best ? 1 : 0); }
+    const keep = SC.map(s => s >= kth), z = SC.map(s => s / t), m = Math.max(...z);
+    const e = z.map((v, i) => keep[i] ? Math.exp(v - m) : 0), tot = e.reduce((a, b) => a + b, 0);
+    return e.map(v => v / tot);
+  }
+  function roll() {
+    let r = Math.random();
+    for (let i = 0; i < probs.length; i++) { r -= probs[i]; if (r < 0 && probs[i] > 0) return i; }
+    return probs.indexOf(Math.max(...probs));
+  }
+  function show() {
+    const t = +$('smT').value, k = +$('smK').value;
+    $('smTv').textContent = t.toFixed(1);
+    $('smKv').textContent = k;
+    probs = chances(t, k);
+    $('smBars').innerHTML = TOK.map((w, i) => `<div class="sm-row${probs[i] ? '' : ' cut'}"><span>${w}</span><div class="bar"><i style="width:${(probs[i] * 100).toFixed(1)}%"></i></div><b>${probs[i].toFixed(2)}</b></div>`).join('');
+  }
+  $('smT').addEventListener('input', show);
+  $('smK').addEventListener('input', show);
+  $('smRoll').onclick = () => { $('smOut').innerHTML = `<b>Hi, my name is</b> ${TOK[roll()].replace('"', '&quot;')} …`; };
+  $('smMany').onclick = () => {
+    const n = TOK.map(() => 0);
+    for (let i = 0; i < 100; i++) n[roll()]++;
+    $('smOut').textContent = '100 rolls: ' + TOK.map((w, i) => [w, n[i]]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).map(x => `${x[0]} ×${x[1]}`).join(', ');
+  };
+  show();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 9 · Modern upgrades</title>
+<link rel="stylesheet" href="../../style.css?v=16">
+<style>
+main p code, main li code, main dd code { overflow-wrap: anywhere; }
+.rp-ctl label { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; margin-top: 8px; }
+.rp-svg { display: block; width: 100%; max-width: 320px; margin: 10px auto; }
+.rp-out { font-variant-numeric: tabular-nums; }
+.rp-out b { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+<nav class="crumbs"><a href="../../index.html">LLMs &amp; Robotics</a> › <a href="index.html">Build Your Own LLM</a> › Lesson 9 of 13</nav>
+
+<div class="eyebrow"><span class="track llm">LLM</span>Build Your Own LLM · Lesson 9 of 13</div>
+<h1>Modern upgrades: RMSNorm, SwiGLU and RoPE</h1>
+<p class="lede">The GPT you built in Lesson 6 is a 2019 design. Llama, Qwen and DeepSeek swap three of its parts for newer ones, and so did Green Code in the video. Today you write those three parts, then do what a scientist does: test whether they really help, and what they cost.</p>
+
+<div class="card note" id="journey"><strong>Lesson 9 of 13.</strong> So far your model: ✓ has your own tokenizer ✓ looks back with attention ✓ is a whole GPT ✓ has read Simple Wikipedia for 10 minutes ✓ writes (funny) sentences. <strong>Today</strong> you give it three modern parts and measure them fairly. Next: <a href="10-data-matters.html">Lesson 10 · Same model, different data</a>.</div>
+
+<div class="facts">
+  <div><b>Time</b>1½–2 hours (plus a 10–15 minute experiment)</div>
+  <div><b>You'll need</b>Your venv and finished lessons 0–8</div>
+  <div><b>New words</b>RMSNorm, SwiGLU, gate, RoPE, ablation</div>
+  <div><b>Homework file</b><code>lesson09_modern.py</code></div>
+</div>
+
+<section class="kid" id="start">
+<h2>Start here</h2>
+<p class="big">Three small swaps make a GPT learn more from each step: a simpler way to rescale numbers, a "dimmer switch" in the thinking step, and positions told by turning arrows instead of adding labels.</p>
+<p>Think of an old car you're upgrading. You don't build a new car. You swap the carburettor for fuel injection, fit better tyres and a new gearbox, and keep the same body. After each swap you drive the same test track and time it. That last part matters most: a part that's "better" in a magazine might be slower on <em>your</em> track. Testing one swap at a time like this is called an <strong>ablation</strong>.</p>
+<dl>
+<dt>RMSNorm</dt><dd>Rescales a token's vector to a standard size. Like LayerNorm, but it skips subtracting the average.</dd>
+<dt>SwiGLU</dt><dd>A thinking step with two paths. One path, squashed, controls how much of the other gets through.</dd>
+<dt>Gate</dt><dd>A number that multiplies another one: near 0 blocks it, near 1 lets it through. A dimmer switch.</dd>
+<dt>RoPE</dt><dd>Rotary position embedding: tells the model where a token is by turning its query and key by an angle.</dd>
+<dt>Ablation</dt><dd>An experiment that changes one part at a time to see what each part is worth.</dd>
+</dl>
+</section>
+
+<h2 id="idea">1. The idea</h2>
+<div class="box idea"><span class="tag">💡 The idea: RMSNorm, LayerNorm with one step fewer</span>
+<p>Inside every block, a norm keeps the numbers from growing too big or too small (Lesson 6). LayerNorm does two things: subtract the average, then divide by the spread. RMSNorm only divides by the "root mean square": square every number, take the average, square-root it.</p>
+<pre><code>x = [3, 4, 0, 0]
+mean of squares = (9 + 16 + 0 + 0) / 4 = 6.25      rms = √6.25 = 2.5
+RMSNorm:    x / 2.5  = [1.20, 1.60, 0.00, 0.00]
+LayerNorm:             [0.70, 1.26, -0.98, -0.98]   (centred first)</code></pre>
+<p>After RMSNorm the mean of the squares is always 1. Then a learned <code>weight</code> (one number per position, starting at 1) lets the model stretch each one back if it wants. Fewer sums, and in practice it works just as well.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: SwiGLU, a thinking step with a dimmer switch</span>
+<p>Your Lesson 6 MLP widens each vector, bends it with GELU, and narrows it again. SwiGLU makes <em>two</em> wide copies. One goes through SiLU (a squash) and becomes a gate; the other is multiplied by it, number by number:</p>
+<pre><code>GPT-2 MLP:   down( gelu( up(x) ) )
+SwiGLU:      down( silu(gate(x))  ×  up(x) )
+                   └── dimmer ──┘     └ signal ┘</code></pre>
+<p>SiLU, real values: silu(−4) = −0.07, silu(−1) = −0.27, silu(0) = 0, silu(1) = 0.73, silu(4) = 3.93. Very negative means "almost off"; big means "let it through, louder". The gate is chosen by the token itself, so each token decides which parts of the signal matter.</p>
+<p>Three layers instead of two would mean more numbers, so SwiGLU is a bit narrower: 8/3 × 256 = 682 wide instead of 1,024. That gives 523,776 weights against the old MLP's 524,288: a fair fight. Why does it work better? Even the paper that introduced it doesn't really know. It jokingly credits "divine benevolence". It just tests better.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: RoPE, positions as turning arrows</span>
+<p>In Lesson 6 the model learned a position vector for each of 256 places and <em>added</em> it to the token. RoPE does something else. It splits each query and key into pairs of numbers, treats each pair as an arrow, and <em>turns</em> it by an angle that grows with the position:</p>
+<pre><code>position 0:  ↑      position 1:  ↗      position 2:  →      position 3:  ↘ …
+new_a = a·cos(angle) − b·sin(angle)
+new_b = a·sin(angle) + b·cos(angle)</code></pre>
+<p>Here's the clever part. Attention scores are dot products, and the dot product of two arrows only depends on the angle <em>between</em> them. Turn the query by position × θ and the key by (position + 3) × θ: the gap is always 3 × θ, wherever they are. So the score depends on <strong>how far apart</strong> two tokens are, which is usually what matters ("the word 2 back"), not on whether they're at place 10 or 200.</p>
+<p>Your file proves it. A query 3 tokens before a key, placed at three different spots in the text, gets exactly the same score:</p>
+<pre><code>1) RoPE: a query 3 tokens before a key gives the same score wherever they are in the text:
+   1.5851   1.5851   1.5851</code></pre>
+<p>Each pair turns at its own speed, like the hands of a clock. In our model (64 numbers per head, 32 pairs) the fastest pair turns about 57 degrees per token and the slowest about 0.008 degrees. Together they give every distance its own pattern. RoPE has no learned numbers at all.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: the experiment (real results)</span>
+<p>Four models, same data (Simple Wikipedia), same 600 training steps each, adding one upgrade at a time. Lower validation loss = better:</p>
+<div class="table-wrap"><table>
+<tr><th>model</th><th>val loss</th><th>change</th><th>ms a step</th></tr>
+<tr><td>GPT-2 style (Lesson 6)</td><td>4.778</td><td>+0.000</td><td>242</td></tr>
+<tr><td>+ RMSNorm</td><td>4.749</td><td>−0.028</td><td>298</td></tr>
+<tr><td>+ RMSNorm + SwiGLU</td><td>4.678</td><td>−0.100</td><td>310</td></tr>
+<tr><td>+ RMSNorm + SwiGLU + RoPE (modern)</td><td>4.457</td><td>−0.321</td><td>361</td></tr>
+</table></div>
+<p>(Speeds measured separately on an M4 Mac, training only, no evaluation.) Every upgrade helped, and RoPE helped most. Per step, the modern model is clearly better.</p>
+<p><strong>But look at the last column.</strong> Each modern step costs about 50% more time here (361 ms against 242). Part of the reason: our RMSNorm and RoPE are a few lines of plain PyTorch, while LayerNorm is one "fused" piece of code that does everything in a single trip to the GPU. In a separate test where each model got the same <em>3 minutes</em> instead of the same steps, the modern model came out slightly <em>worse</em> (val loss 5.105 against 5.004), because it fitted fewer steps into the time.</p>
+<p>So which is "better"? Both answers are true, and that's the lesson:</p>
+<ul>
+<li>Measure per step <em>and</em> per second. A part can learn more and still lose a race against the clock.</li>
+<li>Tiny models and short runs can hide a gain or even flip it. At real scale (and with fused code) these upgrades win, which is why every modern model uses them.</li>
+<li>One run per variant is noisy. A difference of 0.03 (RMSNorm) could be luck; 0.32 (RoPE) probably isn't.</li>
+</ul>
+<p>Green Code swapped these exact three parts in the video, plus a hand-written FlashAttention (a fast, fused attention). We use PyTorch's built-in fast attention instead.</p>
+</div>
+
+<h2 id="play">2. Play with it</h2>
+<div class="box play"><span class="tag">🎮 Play: RoPE turns arrows</span>
+<p class="legend">One pair of numbers from a query (blue) and a key (orange), turned by RoPE. Slide the position: both arrows turn, but the angle between them, and so the score, stays the same. Change the gap and the score changes.</p>
+<div class="demo rp-ctl">
+<label for="rpP">Query's position <span id="rpPv"></span></label><input type="range" id="rpP" min="0" max="40" step="1" value="0">
+<label for="rpG">Gap (key is this many tokens later) <span id="rpGv"></span></label><input type="range" id="rpG" min="0" max="8" step="1" value="3">
+</div>
+<svg class="rp-svg" viewBox="-110 -110 220 220" role="img" aria-label="Two arrows turned by RoPE">
+<circle r="90" fill="none" stroke="var(--line)" stroke-width="2"/>
+<line id="rpQ" x1="0" y1="0" x2="0" y2="-80" stroke="var(--accent)" stroke-width="6" stroke-linecap="round"/>
+<line id="rpK" x1="0" y1="0" x2="0" y2="-80" stroke="var(--play)" stroke-width="6" stroke-linecap="round"/>
+<circle r="5" fill="var(--fg)"/>
+</svg>
+<p class="rp-out" id="rpOut"></p>
+</div>
+<p><strong>Try this.</strong> Keep the gap at 3 and drag the position from 0 to 40: the arrows spin, the score doesn't move. Set the gap to 0: the arrows lie on top of each other and the score is at its biggest. That's RoPE's whole trick, in 2 numbers instead of 64.</p>
+
+<h2 id="homework">3. Build it</h2>
+<div class="box build"><span class="tag">🛠 Build</span>
+<p>Open <code>project/homework/lesson09_modern.py</code>. Written for you: the <code>__init__</code> of each part, the <code>Rope</code> class that works out all the angles, and the experiment. Your Lesson 6 GPT already knows how to use these parts: <code>Config(norm="rms", mlp="swiglu", pos="rope")</code> switches them on. You write three short <code>forward</code>-style pieces, each one or two lines.</p>
+</div>
+
+<ol class="steps">
+<li><p><strong><code>RMSNorm.forward(self, x)</code></strong>: square every number, take the mean along the last dimension (keep that dimension, so the shapes line up), add <code>self.eps</code> (a tiny number so you never divide by 0), square-root it. Divide <code>x</code> by that, then multiply by <code>self.weight</code>.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: RMSNorm</span>
+<p>From <code>homework</code>:</p>
+<pre><code>python -c "import torch; from lesson09_modern import *; print(RMSNorm(4)(torch.tensor([[3.0, 4.0, 0.0, 0.0]])))"</code></pre>
+<pre><code>tensor([[1.2000, 1.6000, 0.0000, 0.0000]], grad_fn=&lt;MulBackward0&gt;)</code></pre>
+<p>The worked example from section 1. If you see <code>[0.70, 1.26, …]</code> you subtracted the mean (that's LayerNorm). If every row is divided by the same number, you forgot <code>keepdim=True</code> or used the wrong dimension.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> <code>x.pow(2)</code> squares every number. <code>.mean(-1, keepdim=True)</code> averages along the last dimension and keeps a size-1 dimension there. <code>torch.sqrt</code> does the root.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>rms = torch.sqrt(x.____(2).mean(____, keepdim=True) + self.____)
+return x / ____ * self.weight</code></pre></details></li>
+
+<li><p><strong><code>SwiGLU.forward(self, x)</code></strong>: one line. Run <code>x</code> through <code>self.gate</code> and squash it with <code>F.silu</code>; run <code>x</code> through <code>self.up</code>; multiply the two (plain <code>*</code>, number by number); send the result through <code>self.down</code>.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: SwiGLU</span>
+<pre><code>python -c "import torch; from lesson09_modern import *; torch.manual_seed(0); print(SwiGLU(8)(torch.randn(2, 5, 8)).shape)"</code></pre>
+<pre><code>torch.Size([2, 5, 8])</code></pre>
+<p>Same shape in and out: 2 texts, 5 tokens, 8 numbers each. A <code>RuntimeError</code> about shapes (21 vs 8) usually means you sent <code>x</code> into <code>self.down</code> instead of the product, or used <code>@</code> instead of <code>*</code>.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> <code>gate</code> and <code>up</code> both widen from 8 to 21; <code>down</code> narrows from 21 back to 8. Do the two wide ones first, multiply, then narrow.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>return self.____(F.silu(self.____(x)) * self.____(x))</code></pre></details></li>
+
+<li><p><strong><code>rotate_pairs(x, cos, sin)</code></strong>: turn every pair of numbers in the last dimension. <code>x[..., 0::2]</code> is the first number of every pair (<code>a</code>), <code>x[..., 1::2]</code> the second (<code>b</code>). Work out <code>new_a = a·cos − b·sin</code> and <code>new_b = a·sin + b·cos</code>, then zip them back together in the right order with <code>torch.stack(…, dim=-1).flatten(-2)</code>.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: rotate_pairs</span>
+<p>Two pairs: (1, 0) turned by 90° (cos 0, sin 1) and (0, 2) turned by 180° (cos −1, sin 0):</p>
+<pre><code>python -c "import torch; from lesson09_modern import *; print(rotate_pairs(torch.tensor([[1.0, 0.0, 0.0, 2.0]]), torch.tensor([[0.0, -1.0]]), torch.tensor([[1.0, 0.0]])))"</code></pre>
+<pre><code>tensor([[ 0.,  1., -0., -2.]])</code></pre>
+<p>(1, 0) became (0, 1) and (0, 2) became (0, −2). The <code>-0.</code> is just zero with a minus sign from the sum; it's fine. If you see <code>[0., -0., 1., -2.]</code>, the numbers are right but in the wrong order: you used <code>torch.cat</code> instead of <code>torch.stack(…, dim=-1).flatten(-2)</code>.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> <code>torch.stack([p, q], dim=-1)</code> makes little pairs <code>[p0, q0], [p1, q1], …</code>; <code>.flatten(-2)</code> then lays them out flat: <code>p0, q0, p1, q1, …</code>. That's the interleaving you need.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>a, b = x[..., 0::2], x[..., ____]
+return torch.stack([a * cos - b * ____, a * ____ + b * cos], dim=____).flatten(-2)</code></pre></details></li>
+</ol>
+
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: the whole lesson</span>
+<p>From the <code>project</code> folder, <code>python check.py 9</code>:</p>
+<pre><code>Lesson 9 (lesson09_modern.py, homework/)
+  ✓ RMSNorm
+  ✓ SwiGLU
+  ✓ rotate_pairs
+
+3 of 3 checks passed</code></pre>
+<p>Then from <code>homework</code>, run the experiment: <code>python lesson09_modern.py</code>. It trains four models for 600 steps each, which takes about 10–15 minutes on an M4 (4 × 600 steps at roughly 0.24–0.36 seconds a step, plus checking the validation loss). The RoPE line appears in a few seconds. Real output, shortened (the per-model progress lines are cut, and the ms column is left out because our Mac went to sleep during that run, which spoiled the timings; the clean speeds are in the table in section 1):</p>
+<pre><code>1) RoPE: a query 3 tokens before a key gives the same score wherever they are in the text:
+   1.5851   1.5851   1.5851
+
+2) THE EXPERIMENT: four models, same data (simple), same 600 training steps each. Lower val loss = better.
+…
+   GPT-2 style (Lesson 6)                 val loss 4.778 (+0.000)
+   + RMSNorm                              val loss 4.749 (-0.028)
+   + RMSNorm + SwiGLU                     val loss 4.678 (-0.100)
+   + RMSNorm + SwiGLU + RoPE (modern)     val loss 4.457 (-0.321)</code></pre>
+<p>Your losses should be close, and in the same order. Your ms column will depend on your computer. Keep your Mac awake while it runs (plugged in, lid open), or your timings will be as useless as ours were.</p>
+</div>
+
+<h2 id="challenge">4. Real-world challenge</h2>
+<div class="box world"><span class="tag">🌍 Real-world challenge: a fair race</span>
+<ol>
+<li><strong>Predict first.</strong> If you run <code>python lesson09_modern.py 300</code> (half the steps), will the modern model still win by about 0.3? By more? By less? Write your guess down, then run it (about 5–7 minutes).</li>
+<li>Same steps or same time? Plan a fair test with a grown-up: if the modern model costs 361 ms a step and GPT-2 style 242 ms, how many steps does each get in 3 minutes? (180,000 ÷ 361 ≈ 499 and 180,000 ÷ 242 ≈ 744.) Which comparison would <em>you</em> trust, and for what question?</li>
+<li>Away from the computer: two runners, one with longer legs but slower steps. Who wins over 100 steps? Over 10 seconds? It's the same puzzle.</li>
+</ol>
+</div>
+
+<h2 id="check">5. Check yourself</h2>
+<details><summary>What does RMSNorm skip that LayerNorm does?</summary><p>Subtracting the average. It only divides by the root mean square, so the mean of the squares becomes 1, then multiplies by a learned weight.</p></details>
+<details><summary>What is the "gate" in SwiGLU?</summary><p><code>silu(gate(x))</code>: a set of numbers, chosen by the token, that multiply the other path. Near 0 blocks a number, bigger lets it through. A dimmer switch.</p></details>
+<details><summary>Why does RoPE make the score depend only on the distance between two tokens?</summary><p>The dot product of two arrows only depends on the angle between them. The query is turned by its position × θ, the key by its position × θ, so the angle between them changes only with the gap.</p></details>
+<details><summary>The modern model won at 600 steps but lost in the 3-minute race. Which result is right?</summary><p>Both. It learns more per step, but each step was about 50% slower here (partly because our parts aren't fused). Same steps answers "which design learns better?"; same time answers "which is better on my Mac today?".</p></details>
+<details><summary>RMSNorm helped by 0.028. Can you be sure it really helps?</summary><p>Not from one run each. A different random start could easily move the loss by that much. You'd need several runs per variant, or a bigger, longer test. RoPE's 0.32 is much more convincing.</p></details>
+
+<h2 id="deeper">6. Want to know more?</h2>
+<details><summary>How the real thing differs</summary>
+<p>Llama, Qwen and DeepSeek use all three upgrades, plus things we skip: grouped-query attention (several heads share keys and values, which saves memory when writing), no biases anywhere, and fused GPU code so that RMSNorm, RoPE and attention each take one trip to memory. That's why the upgrades are "free" for them and cost us 50% more time. Green Code wrote his own FlashAttention, which computes attention in tiles so the big score table never has to be stored. RoPE also helps models handle longer text than they were trained on, with tricks that stretch the angles. Our 256-token window is far too short to see that.</p></details>
+<details><summary>Links</summary>
+<ul>
+<li>Robo-Helper: <a href="../18-robot-brain/15b-attention.html">attention</a>, <a href="../18-robot-brain/16-speed.html">how fast is the brain?</a>, <a href="../18-robot-brain/17-faster.html">making it faster</a>.</li>
+<li><a href="../26-visual-explainers.html">Visual explainers</a>: Raschka's attention variants and Abhik Sarkar's RoPE pages. <a href="../06-30u30/14-annotated-transformer.html">The Annotated Transformer</a>, <a href="../21-robot-math.html#transformers">robot maths: Transformers</a>.</li>
+<li>The video: <a href="https://www.youtube.com/watch?v=1APea4j471c">I Trained an LLM on 1.1M YouTube Videos</a>. <a href="https://cs336.stanford.edu/">Stanford CS336</a> has you build all three parts yourself. <a href="https://sebastianraschka.com/llms-from-scratch">Raschka's book</a>, <a href="https://www.youtube.com/@AndrejKarpathy">Karpathy's videos</a>.</li>
+</ul></details>
+
+<nav class="pager">
+  <a href="08-talk.html"><small>Previous</small>Lesson 8 · Make it talk</a>
+  <a class="next" href="10-data-matters.html"><small>Next</small>Lesson 10 · Same model, different data</a>
+</nav>
+<footer>Build Your Own LLM · Lesson 9 of 13 (homework file: lesson09_modern.py)</footer>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const TH = 0.3, Q0 = 0.4, K0 = -0.5, LQ = 1.0, LK = 0.9;  // made-up pair: angle per token, starting angles, lengths
+  function arrow(el, ang, len) {
+    el.setAttribute('x2', (Math.sin(ang) * 80 * len).toFixed(1));
+    el.setAttribute('y2', (-Math.cos(ang) * 80 * len).toFixed(1));
+  }
+  function show() {
+    const p = +$('rpP').value, g = +$('rpG').value;
+    $('rpPv').textContent = p;
+    $('rpGv').textContent = g;
+    const aq = Q0 + p * TH, ak = K0 + (p + g) * TH;
+    arrow($('rpQ'), aq, LQ);
+    arrow($('rpK'), ak, LK);
+    let between = Math.abs(((ak - aq) * 180 / Math.PI) % 360);
+    if (between > 180) between = 360 - between;
+    const score = LQ * LK * Math.cos(ak - aq);
+    $('rpOut').innerHTML = `query turned ${(p * TH * 180 / Math.PI).toFixed(0)}°, key turned ${((p + g) * TH * 180 / Math.PI).toFixed(0)}° · angle between them ${between.toFixed(0)}° · score <b>${score.toFixed(3)}</b>`;
+  }
+  $('rpP').addEventListener('input', show);
+  $('rpG').addEventListener('input', show);
+  show();
+})();
+</script>
+</body>
+</html>

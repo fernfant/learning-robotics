@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 0 · Setup: your toolkit and your GPU</title>
+<link rel="stylesheet" href="../../style.css?v=16">
+<style>
+main p code, main li code, main dd code { overflow-wrap: anywhere; }
+.grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; max-width: 360px; margin: 10px 0; }
+.grid div { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border-radius: 4px; border: 1px solid var(--line); background: var(--card); font: 600 .8rem var(--mono); color: transparent; transition: background .15s; }
+.grid div.on { background: var(--ok-soft); border-color: var(--ok); color: var(--fg); }
+.grid div.busy { background: var(--build-soft); border-color: var(--build); }
+</style>
+</head>
+<body>
+<main>
+<nav class="crumbs"><a href="../../index.html">LLMs &amp; Robotics</a> › <a href="index.html">Build Your Own LLM</a> › Lesson 0 of 13</nav>
+
+<div class="eyebrow"><span class="track llm">LLM</span>Build Your Own LLM · Lesson 0 of 13</div>
+<h1>Setup: your toolkit and your GPU</h1>
+<p class="lede">Before you build a language model you need a workshop. Today you install PyTorch (the toolkit AI labs use), download about 20 MB of real text, and meet the part of your computer that will do the heavy lifting: the graphics chip, or GPU.</p>
+<div class="card note" id="journey"><strong>Lesson 0 of 13.</strong> So far your model: nothing yet. It doesn't exist! <strong>Today</strong> you set up the toolkit, download the text it will read, and write your first two PyTorch functions. Next: <a href="01-counting.html">Lesson 1 · Guess the next letter by counting</a>. <a href="index.html">Chapter home</a>.</div>
+
+<div class="facts">
+  <div><b>Time</b>1–2 hours (half of it waiting for downloads)</div>
+  <div><b>You'll need</b>a grown-up, Python 3.10 or newer, about 1 GB of disk</div>
+  <div><b>New words</b>PyTorch, tensor, CPU, GPU, venv</div>
+  <div><b>Homework file</b><code>lesson00_setup.py</code></div>
+</div>
+
+<section class="kid" id="start">
+<h2>Start here</h2>
+<p class="big">An LLM is mostly multiplying huge tables of numbers, and a GPU is a chip built to do thousands of those multiplications at the same time.</p>
+<p>Imagine marking 64 sums. You could do them one after another, like one very fast teacher. Or you could hand them to a class of 64 pupils who each do one, all at once. The teacher is the <b>CPU</b>. The class is the <b>GPU</b>. Each pupil is slower than the teacher, but together they finish first, as long as the job splits into lots of small, separate sums. Multiplying tables of numbers splits beautifully.</p>
+<dl>
+<dt>PyTorch</dt><dd>A free Python toolkit for doing maths on big grids of numbers, on the CPU or GPU. It also works out how to improve a model (lesson 4).</dd>
+<dt>Tensor</dt><dd>PyTorch's grid of numbers: a list, a table, or a stack of tables.</dd>
+<dt>CPU</dt><dd>The computer's general-purpose brain. A few very fast workers.</dd>
+<dt>GPU</dt><dd>The graphics chip. Thousands of small workers that all calculate at once. Apple calls it <code>mps</code>; NVIDIA cards are <code>cuda</code>.</dd>
+<dt>venv</dt><dd>A "virtual environment": a private folder of Python packages just for this project, so nothing else on the computer gets changed.</dd>
+</dl>
+</section>
+
+<h2 id="idea">1. The idea</h2>
+<div class="box idea"><span class="tag">💡 The idea: everything is a table of numbers</span>
+<p>By lesson 6 your model will be 5.8 million numbers, stored in tensors. Reading a sentence means multiplying those tensors together, again and again. A tensor can have any number of directions:</p>
+<pre><code>a number     7                              shape ()
+a list       [1, 2, 3, 4]                   shape (4,)
+a table      [[1, 2, 3],                    shape (2, 3)
+              [2, 4, 6]]
+a stack      8 tables of 64 × 256           shape (8, 64, 256)</code></pre>
+<p>Your homework builds a times table as a tensor. It looks like a toy, but it's the same trick every model uses: a whole table made in one go, with no loop you write yourself.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: one calculator or many at once</span>
+<p>The lesson file times both chips on the same job: multiply two tables of 2,048 × 2,048 numbers, 20 times. One multiply is about 17 billion small calculations (2 × 2,048 × 2,048 × 2,048). Here is what it printed on an M4 Mac:</p>
+<pre><code>CPU: 1,573 billion calculations a second
+GPU (mps): 2,102 billion a second, 1.3 times the CPU</code></pre>
+<p>Only 1.3 times? Be honest about it: Apple's CPUs have a special matrix-maths helper built in, so on this test the "teacher" is unusually fast. On many other computers the GPU wins by much more. Your model still trains on the GPU, because a real training step is lots of different multiplications in a row, and the GPU keeps them all on its own chip. In lesson 7 the training run prints <code>device: mps</code> and takes about 263 ms a step.</p>
+<p>The video's creator rented far bigger GPUs (an A100, then an H100) by the hour. Each of his first three models cost about $27–31 to train. Yours will cost nothing but some minutes of your Mac's time.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: the folders you'll use</span>
+<pre><code>project/
+  homework/      YOUR files. Open the lesson file, fill in the TODOs.
+  solutions/     worked answers. Only peek after you've really tried!
+  data/          the downloaded text (never shared: it isn't ours to republish)
+  runs/          your tokenizer and trained models
+  check.py       marks your homework:  python check.py 3</code></pre>
+<p>Every lesson file has a <b>homework</b> part (you write it) and a <b>provided</b> part (already written). You run lesson files from <code>homework/</code> and <code>check.py</code> from <code>project/</code>.</p>
+</div>
+
+<h2 id="play">2. Play with it</h2>
+<div class="box play"><span class="tag">🎮 Play: one calculator vs many at once</span>
+<p class="legend">The grid is an 8 × 8 times table: 64 sums. Choose how many calculators work at once, then press Go. Each "tick" every calculator does one sum. Orange = being worked on, green = done.</p>
+<p><label for="gWorkers">Calculators working at once: <b id="gN">1</b></label><br>
+<input id="gWorkers" type="range" min="0" max="4" value="0" style="width:100%"></p>
+<p><button id="gGo">Go</button> <button id="gReset">Clear</button></p>
+<div class="demo"><div class="grid" id="grid"></div></div>
+<div class="stats">
+  <div class="stat"><div class="k">Ticks taken</div><div class="v" id="gTicks">0</div></div>
+  <div class="stat"><div class="k">Sums done</div><div class="v" id="gDone">0</div></div>
+</div>
+<p class="legend" id="gMsg">Try 1, then 64. Then guess: how many ticks with 16?</p>
+</div>
+<p><strong>Notice:</strong> 64 calculators finish in 1 tick, not because each is faster, but because no sum has to wait for another. That only works when the sums don't depend on each other. Every cell of a times table, and every cell of a table multiply, is like that.</p>
+
+<h2 id="setup">Setup, once, with a grown-up</h2>
+<div class="box build"><span class="tag">🛠 Setup (grown-up helps)</span>
+<p>Open a Terminal, go into the chapter's <code>project</code> folder, and type these one line at a time. Check <code>python3 --version</code> says 3.10 or newer first.</p>
+<pre><code>cd project
+python3 -m venv .venv
+source .venv/bin/activate          (Windows: .venv\Scripts\activate)
+pip install -r requirements.txt
+python make_starters.py
+cd homework
+python get_data.py</code></pre>
+<ul>
+<li><code>python3 -m venv .venv</code> makes the private package folder. <code>source .venv/bin/activate</code> switches it on: your prompt now starts with <code>(.venv)</code>, and from now on plain <code>python</code> means this project's Python.</li>
+<li><code>pip install -r requirements.txt</code> installs PyTorch (about 80 MB) and numpy.</li>
+<li><code>python make_starters.py</code> makes your <code>homework/</code> folder: a copy of every lesson with the parts you write replaced by a TODO. It never overwrites a file you've already changed.</li>
+<li><code>python get_data.py</code> downloads about 5 MB each of four kinds of text from Hugging Face. It prints lines like <code>simple: downloading about 5 MB from wikimedia/wikipedia ...</code> and then a running total. It can be slow: <b>a few minutes, sometimes longer</b>. If the server is busy it prints <code>(server busy: ...; retrying)</code> and tries again by itself. That's normal; leave it running.</li>
+</ul>
+<p><b>Every time you come back:</b> <code>cd project</code>, then <code>source .venv/bin/activate</code>. If <code>python</code> says <code>No module named 'torch'</code>, you forgot this step.</p>
+</div>
+
+<h2 id="homework">3. Build it</h2>
+<div class="box build"><span class="tag">🛠 Build</span>
+<p>Open <code>project/homework/lesson00_setup.py</code>. The speed test (<code>speed</code>) and the part that prints everything are written for you. You write two short functions. Test each from the <code>homework</code> folder.</p>
+</div>
+
+<ol class="steps">
+<li><p><strong><code>pick_device()</code></strong>: say which chip to use. Return <code>"cuda"</code> if there's an NVIDIA GPU (<code>torch.cuda.is_available()</code>), else <code>"mps"</code> if there's an Apple GPU (<code>torch.backends.mps.is_available()</code>), else <code>"cpu"</code>. Every later lesson uses this to put the model on the fastest chip.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "from lesson00_setup import *; print(pick_device())"</code></pre>
+<pre><code>mps</code></pre>
+<p>That's on an Apple Silicon Mac. A PC with an NVIDIA card says <code>cuda</code>; other computers say <code>cpu</code>, and that's fine, just slower. If you see <code>NotImplementedError</code>, you haven't replaced the <code>raise</code> line yet.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> Three checks, in order. Return as soon as one is true. If none is, the last line runs.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>if torch.cuda.is_available():
+    return "____"
+if torch.backends.mps.____():
+    return "mps"
+return "____"</code></pre></details></li>
+
+<li><p><strong><code>times_table(n)</code></strong>: an <code>n × n</code> tensor where row <code>i</code>, column <code>j</code> holds <code>(i + 1) * (j + 1)</code>. Do it with no loop: make <code>r = torch.arange(1, n + 1)</code> (the numbers 1 to n), stand one copy up as a column with <code>r[:, None]</code>, lay one down as a row with <code>r[None, :]</code>, and multiply. PyTorch stretches both into a full table. This stretching is called <b>broadcasting</b>.</p>
+<pre><code>column     row          table
+[[1],   ×  [[1, 2, 3]]  =  [[1, 2, 3],
+ [2],                       [2, 4, 6],
+ [3]]                       [3, 6, 9]]</code></pre>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "from lesson00_setup import *; print(times_table(3))"</code></pre>
+<pre><code>tensor([[1, 2, 3],
+        [2, 4, 6],
+        [3, 6, 9]])</code></pre>
+<p>If you get <code>tensor([1, 4, 9])</code>, you multiplied two flat lists number by number. Add the <code>None</code>s so one is a column and one is a row. If the table starts at 0, use <code>arange(1, n + 1)</code>, not <code>arange(n)</code>.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> Two lines. <code>None</code> in an index adds a new direction of size 1.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>r = torch.arange(1, ____)
+return r[:, ____] * r[____, :]</code></pre></details></li>
+</ol>
+
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: mark it, then run the whole file</span>
+<p>From the <code>project</code> folder:</p>
+<pre><code>python check.py 0</code></pre>
+<pre><code>Lesson 0 (lesson00_setup.py, homework/)
+  ✓ pick_device
+  ✓ times_table
+
+2 of 2 checks passed</code></pre>
+<p>Then <code>cd homework</code> and <code>python lesson00_setup.py</code>. On an M4 Mac it printed:</p>
+<pre><code>PyTorch 2.15.0
+A 4 x 4 times table, as a tensor:
+ tensor([[ 1,  2,  3,  4],
+        [ 2,  4,  6,  8],
+        [ 3,  6,  9, 12],
+        [ 4,  8, 12, 16]])
+
+CPU: 1,573 billion calculations a second
+GPU (mps): 2,102 billion a second, 1.3 times the CPU</code></pre>
+<p>Your speeds will be different: they depend on your chip and what else the computer is doing. Run it twice and they'll even change a little.</p>
+</div>
+
+<h2 id="challenge">4. Real-world challenge</h2>
+<div class="box world"><span class="tag">🌍 Real-world challenge: be a GPU</span>
+<ol>
+<li>Draw an empty 6 × 6 times table on paper (36 sums). Time yourself filling it in alone.</li>
+<li>Now cut a fresh one into 3 strips of 2 rows and get 2 helpers (friends or family). Everyone fills one strip at the same time. Time it, including sticking the strips back together.</li>
+<li>Before you start, predict: will 3 people be exactly 3 times faster? What slows the group down? (Handing out strips, waiting for the slowest one, sticking it back together.)</li>
+</ol>
+<p><strong>The lesson:</strong> many workers win when the job splits into separate pieces, but sharing out and collecting the work costs time too. That cost is one reason the GPU was only 1.3 times faster on our test.</p>
+</div>
+
+<h2 id="check">5. Check yourself</h2>
+<details><summary>What is a tensor?</summary><p>PyTorch's grid of numbers. It can be one number, a list, a table, or a stack of tables. Its <b>shape</b> says how big it is in each direction, like <code>(3, 3)</code>.</p></details>
+<details><summary>Predict: <code>times_table(12)[6, 7]</code>?</summary><p><code>56</code>. Row 6 holds the 7 times table (counting from 0), column 7 is "times 8", and 7 × 8 = 56.</p></details>
+<details><summary>Why is a GPU good for LLMs but not for everything?</summary><p>It has thousands of workers that each do a small, separate calculation at once. Multiplying tables splits into lots of separate sums, so it's perfect. A job where each step needs the answer to the last one can't be shared out, so a fast CPU wins.</p></details>
+<details><summary>What does <code>mps</code> mean in this course?</summary><p>The GPU on an Apple Silicon Mac. NVIDIA GPUs are called <code>cuda</code>. With neither, everything runs on <code>cpu</code>.</p></details>
+<details><summary>Your friend runs <code>python lesson00_setup.py</code> and gets <code>ModuleNotFoundError: No module named 'torch'</code>. Why?</summary><p>They didn't switch the venv on. From <code>project</code>: <code>source .venv/bin/activate</code>, then try again.</p></details>
+
+<h2 id="deeper">6. Want to know more?</h2>
+<details><summary>How the real thing differs</summary>
+<p>The video's creator trained each of his first three models (about 230 million numbers) on a rented NVIDIA A100 for about $27–31, then one model on all his data (15 billion tokens) for 15 hours on an H100 for about $60. Big labs train on thousands of GPUs linked together for months. The maths is the same as yours; there is just much more of it.</p>
+<p>Speed tests like ours measure one kind of work. Real training also spends time moving data around, which is why your training run in lesson 7 reports "tokens per second" instead.</p></details>
+<details><summary>Where this connects</summary>
+<ul>
+<li>Robo-Helper <a href="../18-robot-brain/16-speed.html">week 13: how fast is a brain?</a> times a model the same way.</li>
+<li>Robo-Helper <a href="../18-robot-brain/04-neuron.html">week 4: the artificial neuron</a>: a neuron is a multiply-and-add, which is what the GPU does billions of times a second.</li>
+<li><a href="../26-visual-explainers.html">Visual explainers</a>: the bbycroft LLM visualisation shows every table inside a GPT.</li>
+<li><a href="../20-from-scratch/index.html">From scratch</a> and <a href="../21-robot-math.html#transformers">Robot maths</a> for the maths behind it.</li>
+</ul></details>
+<details><summary>Further reading</summary>
+<ul>
+<li>The video this chapter follows: <a href="https://www.youtube.com/watch?v=1APea4j471c">I Trained an LLM on 1.1M YouTube Videos</a> (Green Code).</li>
+<li><a href="https://cs336.stanford.edu/">Stanford CS336: Language Modeling from Scratch</a>, which the video used.</li>
+<li><a href="https://www.youtube.com/@AndrejKarpathy">Andrej Karpathy's videos</a> and <a href="https://sebastianraschka.com/llms-from-scratch">Sebastian Raschka's book <i>Build a Large Language Model (From Scratch)</i></a>.</li>
+</ul></details>
+
+<nav class="pager">
+  <a href="index.html"><small>Previous</small>Build Your Own LLM · Chapter home</a>
+  <a class="next" href="01-counting.html"><small>Next</small>Lesson 1 · Guess the next letter by counting</a>
+</nav>
+<footer>Build Your Own LLM · Lesson 0 of 13 (homework file: lesson00_setup.py)</footer>
+</main>
+
+<script>
+(function () {
+  var N = 8, sizes = [1, 4, 16, 32, 64], timer = null, ticks = 0, done = 0;
+  var grid = document.getElementById("grid"), slider = document.getElementById("gWorkers");
+  var cells = [];
+  for (var i = 0; i < N * N; i++) {
+    var d = document.createElement("div");
+    d.textContent = (Math.floor(i / N) + 1) * (i % N + 1);
+    grid.appendChild(d);
+    cells.push(d);
+  }
+  function workers() { return sizes[+slider.value]; }
+  function show() {
+    document.getElementById("gN").textContent = workers();
+    document.getElementById("gTicks").textContent = ticks;
+    document.getElementById("gDone").textContent = done;
+  }
+  function reset() {
+    clearInterval(timer);
+    timer = null;
+    ticks = done = 0;
+    cells.forEach(function (c) { c.className = ""; });
+    document.getElementById("gMsg").textContent = "Try 1, then 64. Then guess: how many ticks with 16?";
+    show();
+  }
+  function step() {
+    cells.forEach(function (c) { if (c.className === "busy") c.className = "on"; });
+    if (done >= N * N) {
+      clearInterval(timer);
+      timer = null;
+      document.getElementById("gMsg").textContent = workers() + " at once: " + ticks + " ticks for 64 sums.";
+      return;
+    }
+    var w = workers();
+    for (var k = 0; k < w && done < N * N; k++) cells[done++].className = "busy";
+    ticks++;
+    show();
+  }
+  document.getElementById("gGo").onclick = function () {
+    reset();
+    timer = setInterval(step, 120);
+  };
+  document.getElementById("gReset").onclick = reset;
+  slider.oninput = reset;
+  show();
+})();
+</script>
+</body>
+</html>

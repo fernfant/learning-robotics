@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 13 · Going big</title>
+<link rel="stylesheet" href="../../style.css?v=16">
+<style>
+main p code, main li code, main dd code { overflow-wrap: anywhere; }
+.calc { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 10px 0; }
+.calc label { font-size: .85rem; color: var(--muted); display: block; }
+.calc input, .calc select { width: 100%; box-sizing: border-box; }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.big-out { font-size: 1.3rem; font-weight: 700; margin: 8px 0 2px; }
+</style>
+</head>
+<body>
+<main>
+<nav class="crumbs"><a href="../../index.html">LLMs &amp; Robotics</a> › <a href="index.html">Build Your Own LLM</a> › Lesson 13 of 13</nav>
+
+<div class="eyebrow"><span class="track llm">LLM</span>Build Your Own LLM · Lesson 13 of 13</div>
+<h1>Going big: what the real thing takes</h1>
+<p class="lede">Your model and ChatGPT use the same recipe. The difference is size: how many numbers, how much reading, how many computers, how much money. One simple formula tells you the cost of any of them.</p>
+<div class="card note" id="journey"><strong>Lesson 13 of 13.</strong> So far you've built: ✓ a tokenizer ✓ attention ✓ a whole GPT ✓ training ✓ text writing ✓ modern upgrades ✓ the video's data experiment ✓ an exam ✓ your own dedicated model. <strong>Today</strong> you work out what it would cost to build the big ones, and what labs do after training. <a href="index.html">Back to the chapter</a>.</div>
+
+<div class="facts">
+  <div><b>Time</b>1 hour</div>
+  <div><b>You'll need</b>this page and a calculator (there's one below)</div>
+  <div><b>New words</b>FLOP, compute, scaling law, instruction tuning</div>
+  <div><b>Homework file</b>none: this lesson is in the browser</div>
+</div>
+
+<section class="kid" id="start">
+<h2>Start here</h2>
+<p class="big">Training costs about 6 sums for every number in the model, for every token it reads. Multiply it out and you know how big a computer, how long, and how much money.</p>
+<p>Think of reading books. A bigger brain takes longer per page, and more books take longer too. Double either, and the time doubles. That's the whole formula: <b>work = 6 × numbers in the model × tokens read</b>.</p>
+<dl>
+<dt>FLOP</dt><dd>One sum (a multiply or an add) by a computer. A trillion of them is a teraFLOP.</dd>
+<dt>Compute</dt><dd>The total number of sums a training run needs.</dd>
+<dt>Scaling law</dt><dd>A rule, found by experiment, for how much better a model gets as you make it bigger and feed it more.</dd>
+<dt>Instruction tuning</dt><dd>Extra training on questions and good answers, so a model answers you instead of just continuing your text.</dd>
+</dl>
+</section>
+
+<h2 id="idea">1. The idea</h2>
+<div class="box idea"><span class="tag">💡 The idea: 6 sums per number per token</span>
+<p>For each token it reads, the model does about 2 sums per number going forward (the guess) and about 4 going backward (working out the nudges). So:</p>
+<pre><code>compute = 6 × N × D        N = numbers in the model,  D = tokens read</code></pre>
+<p>Your 10-minute run in Lesson 7: N = 5.8 million, D = 2,280 steps × 32 windows × 256 tokens = 18.7 million tokens.</p>
+<pre><code>6 × 5,800,000 × 18,700,000 = 650,000,000,000,000 sums   (6.5 × 10¹⁴)
+in 745 seconds = about 0.9 trillion sums a second on an M4 MacBook</code></pre>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: check the video's numbers</span>
+<p>Green Code's “Anton 2.1”: about 230 million numbers, 15 billion tokens, 15 hours on one H100 GPU.</p>
+<pre><code>6 × 230,000,000 × 15,000,000,000 = 2.1 × 10¹⁹ sums
+÷ (15 × 3,600 seconds) = 383 trillion sums a second</code></pre>
+<p>An H100 can do about 989 trillion a second at its very best (for this kind of maths), so he used about <b>39%</b> of it. Real training runs usually get 30–50%, so his numbers add up. His single-dataset models (5 billion tokens on an A100 in “about 8 hours”) would need about 77% of an A100's best, which is unusually high: either his code was very fast, or “about 8 hours” is rounded.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: how much reading for a model this size?</span>
+<p>In 2022, DeepMind's “Chinchilla” paper found that, for a fixed budget, a model should read about <b>20 tokens for every number it has</b>. Yours (5.8 million numbers) should read about 116 million tokens. Your Lesson 7 run read 18.7 million, but its training text is only about 1.5 million tokens (10% is kept back for validation), so it reread it about 12 times. That's why its training loss (3.3) pulled away from its validation loss (4.0): it was starting to memorise. <b>Your model is short of data, not of brain.</b> The fix is more text, not more layers.</p>
+</div>
+
+<h2 id="play">2. Play with it: the cost calculator</h2>
+<div class="box play"><span class="tag">🎮 Play</span>
+<p>Pick a model, or type your own. The GPU speeds are the makers' best-case figures for this kind of maths; “how much you really get” is usually 30–50%. The price per hour is a guess you can change: look up a real one.</p>
+<div class="presets" id="presets"></div>
+<div class="calc">
+<label>Numbers in the model (millions)<input id="cN" type="number" min="0.1" step="any" value="5.8"></label>
+<label>Tokens read (millions)<input id="cD" type="number" min="0.1" step="any" value="18.7"></label>
+<label>Computer<select id="cG">
+<option value="0.9">Your M4 Mac (measured, 0.9 TFLOP/s)</option>
+<option value="312">NVIDIA A100 (312 TFLOP/s best)</option>
+<option value="989">NVIDIA H100 (989 TFLOP/s best)</option>
+</select></label>
+<label>How much you really get (%)<input id="cU" type="number" min="1" max="100" value="100"></label>
+<label>How many of them<input id="cK" type="number" min="1" step="1" value="1"></label>
+<label>Price per computer per hour ($)<input id="cP" type="number" min="0" step="any" value="0"></label>
+</div>
+<p class="big-out" id="cOut"></p>
+<p class="meta" id="cNote"></p>
+</div>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span> Press “Anton 2.1 (the video)”. It should say about <b>15 hours</b> on one H100 at 39%, matching the video. Then press “GPT-3” and see why only big companies train models like that.</div>
+
+<h2 id="build">3. Build it: plan your next model</h2>
+<div class="box build"><span class="tag">🛠 Build</span>
+<p>No code this time. Answer with the calculator and write the answers in your notebook:</p>
+<ol class="steps">
+<li>Your model read 18.7 million tokens in 10 minutes. How long would 116 million (the Chinchilla amount for 5.8 million numbers) take on your computer?</li>
+<li>Keep 10 minutes, but follow Chinchilla. How many numbers should a model have if it can read 18.7 million tokens? (Divide by 20.)</li>
+<li>How much would the video's YouTube model (230 million numbers, 5 billion tokens) take on <em>your</em> computer?</li>
+<li>Your 4 datasets have about 6.7 million tokens in total. What's the biggest model that's worth training on them, by the 20-to-1 rule?</li>
+</ol>
+</div>
+<details class="box stuck"><summary>🆘 Answers (try first!)</summary>
+<p>1: about 62 minutes (116 ÷ 18.7 × 10). 2: about 0.94 million numbers. 3: about 6.9 × 10¹⁸ ÷ 0.9 × 10¹² ≈ 7.7 million seconds, roughly 89 days of non-stop training. 4: about 335,000 numbers (6.7 million ÷ 20). That's tiny; so the real answer is “download more text” (<code>python get_data.py simple 20</code> gets 20 MB).</p></details>
+
+<h2 id="after">4. After training: how a model becomes a chatbot</h2>
+<p>Everything you built is <b>pre-training</b>: learning to continue text. That's why yours answers “Hi, my name is” with a Wikipedia-style sentence. Real assistants add steps you've met before:</p>
+<ol class="steps">
+<li><b>Instruction tuning.</b> Fine-tune (like Lesson 12) on thousands of questions with good answers, written as a conversation. Afterwards the model answers instead of continuing. The video's next episode plans exactly this, with $5,000 of compute and a 1-billion-number model.</li>
+<li><b>Preference tuning.</b> People pick the better of two answers, and the model is nudged towards what they prefer: <a href="../18-robot-brain/12-preferences.html">Robo-Helper week 16</a> does this by hand.</li>
+<li><b>Making it cheap to change and run.</b> <a href="../18-robot-brain/13-lora.html">LoRA</a> fine-tunes a big model by training a tiny add-on; <a href="../18-robot-brain/17-faster.html">quantising</a> stores numbers in fewer bits.</li>
+<li><b>Safety and testing.</b> Many exams (like Lesson 11, but thousands of questions), plus checks for harmful output, before anyone else uses it.</li>
+</ol>
+
+<h2 id="challenge">5. Real-world challenge</h2>
+<div class="box world"><span class="tag">🌍 Real-world challenge</span>
+<p>Pick any model you've heard of. Find its number of parameters and how many tokens it was trained on (the makers usually say). Put them in the calculator. Predict first: hours or years on your computer? Then ask a grown-up to help find the real price of renting an H100 for an hour, and work out the bill.</p>
+</div>
+
+<h2 id="check">6. Check yourself</h2>
+<details><summary>Why “6” in 6 × N × D?</summary><p>About 2 sums per number per token going forward (making the guess) and about 4 going backward (working out how to nudge every number).</p></details>
+<details><summary>Your training loss was 3.3 but validation loss 4.0. Bigger model or more text?</summary><p>More text. The gap means it's starting to memorise the 1.5 million training tokens it keeps rereading. A bigger model would memorise even faster.</p></details>
+<details><summary>Why can't your model answer questions, even after Lesson 12?</summary><p>It was only trained to continue text. Answering is a skill learned from examples of questions and answers (instruction tuning).</p></details>
+<details><summary>Does doubling the number of GPUs halve the training time?</summary><p>Roughly, if the work splits well. In practice they spend time talking to each other, so you get a bit less than double.</p></details>
+
+<h2 id="deeper">7. Want to know more?</h2>
+<ul>
+<li>The scaling-law papers: <a href="../06-30u30/25-scaling-laws.html">Module 06, scaling laws</a>. GPT-3's numbers (175 billion parameters, 300 billion tokens) are from its 2020 paper; plug them in.</li>
+<li>Stanford's <a href="https://cs336.stanford.edu/">CS336</a> (the course the video thanks) builds all of this at a bigger scale, including how to spread training over many GPUs.</li>
+<li><a href="../08-ai-research-engineer/index.html">Module 08</a>: the research-engineer path; <a href="../09-inference-engineering/index.html">Module 09</a>: running big models fast.</li>
+<li>The video: <a href="https://www.youtube.com/watch?v=1APea4j471c">I Trained an LLM on 1.1M YouTube Videos</a>, and Andrej Karpathy's <a href="https://www.youtube.com/@AndrejKarpathy">videos</a>.</li>
+</ul>
+
+<nav class="pager">
+  <a href="12-my-model.html"><small>Previous</small>Lesson 12 · Your own dedicated model</a>
+  <a class="next" href="index.html"><small>Next</small>Back to the chapter</a>
+</nav>
+<footer>Build Your Own LLM · Lesson 13 of 13 (no homework file)</footer>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const P = [
+    ['Your model', 5.8, 18.7, '0.9', 100, 1, 0],
+    ['Anton 2.1 (the video)', 230, 15000, '989', 39, 1, 4],
+    ['Anton v2, YouTube only', 230, 5000, '312', 77, 1, 3.4],
+    ['GPT-3', 175000, 300000, '312', 40, 1000, 2],
+    ['Your model, Chinchilla-fed', 5.8, 116, '0.9', 100, 1, 0]
+  ];
+  P.forEach(([name, n, d, g, u, k, p]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = name;
+    b.addEventListener('click', () => {
+      $('cN').value = n; $('cD').value = d; $('cG').value = g; $('cU').value = u; $('cK').value = k; $('cP').value = p;
+      calc();
+    });
+    $('presets').appendChild(b);
+  });
+  const nice = s => s < 120 ? `${s.toFixed(0)} seconds` : s < 7200 ? `${(s / 60).toFixed(0)} minutes`
+    : s < 172800 ? `${(s / 3600).toFixed(1)} hours` : s < 63072000 ? `${(s / 86400).toFixed(0)} days` : `${(s / 31536000).toFixed(0)} years`;
+  function calc() {
+    const n = +$('cN').value * 1e6, d = +$('cD').value * 1e6, g = +$('cG').value * 1e12;
+    const u = Math.min(100, Math.max(1, +$('cU').value)) / 100, k = Math.max(1, Math.round(+$('cK').value)), p = +$('cP').value;
+    if (!(n > 0 && d > 0)) { $('cOut').textContent = '–'; $('cNote').textContent = ''; return; }
+    const flops = 6 * n * d, secs = flops / (g * u * k), cost = secs / 3600 * k * p;
+    $('cOut').textContent = `${nice(secs)}` + (p > 0 ? ` · about $${cost < 100 ? cost.toFixed(2) : Math.round(cost).toLocaleString()}` : '');
+    $('cNote').textContent = `6 × ${(n / 1e6).toLocaleString()} million × ${(d / 1e6).toLocaleString()} million tokens = ${flops.toExponential(1)} sums. `
+      + `Chinchilla would want about ${(n * 20 / 1e6).toLocaleString()} million tokens for this size`
+      + (d < n * 10 ? ': this model is short of reading.' : d > n * 40 ? ': it reads far more than that, which is common for small models people run a lot.' : ': about right.');
+  }
+  ['cN', 'cD', 'cG', 'cU', 'cK', 'cP'].forEach(id => $(id).addEventListener('input', calc));
+  calc();
+})();
+</script>
+</body>
+</html>

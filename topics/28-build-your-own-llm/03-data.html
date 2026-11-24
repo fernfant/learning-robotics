@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 3 · Your data: four kinds of text</title>
+<link rel="stylesheet" href="../../style.css?v=16">
+<style>
+main p code, main li code, main dd code { overflow-wrap: anywhere; }
+.split { display: flex; height: 26px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); margin: 4px 0 2px; }
+.split .tr { background: var(--play); }
+.split .va { background: var(--build); }
+.srow { margin: 8px 0; font-size: .9rem; }
+.srow small { color: var(--muted); font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+<nav class="crumbs"><a href="../../index.html">LLMs &amp; Robotics</a> › <a href="index.html">Build Your Own LLM</a> › Lesson 3 of 13</nav>
+
+<div class="eyebrow"><span class="track llm">LLM</span>Build Your Own LLM · Lesson 3 of 13</div>
+<h1>Your data: four kinds of text</h1>
+<p class="lede">A model is only as good as what it reads. The video's whole experiment was about this: the same model, fed YouTube talk or Wikipedia or Stack Exchange, turns out very different. Today you clean your four sets, train one shared tokenizer, turn everything into tokens, and set some text aside as an exam the model never studies for.</p>
+<div class="card note" id="journey"><strong>Lesson 3 of 13.</strong> So far your model: ✓ runs on your GPU ✓ guesses the next letter by counting ✓ measures its loss ✓ has a BPE tokenizer you wrote. <strong>Today</strong> it gets its reading: about 6.7 million tokens from four kinds of text, split into training and validation. Next: <a href="04-learning.html">Lesson 4 · Learning instead of counting</a>.</div>
+
+<div class="facts">
+  <div><b>Time</b>1–2 hours</div>
+  <div><b>You'll need</b>lessons 0–2 done, all four sets downloaded</div>
+  <div><b>New words</b>dataset, licence, training set, validation set, overfitting</div>
+  <div><b>Homework file</b><code>lesson03_data.py</code></div>
+</div>
+
+<section class="kid" id="start">
+<h2>Start here</h2>
+<p class="big">Keep some text back that the model never trains on, and test it there: that's the only honest way to tell learning from memorising.</p>
+<p>Imagine a maths test where the teacher uses the exact questions from the homework. A pupil who memorised the answers scores 100% without understanding anything. A fair test uses <em>new</em> questions. For a language model, the "new questions" are the <b>validation set</b>: 10% of each kind of text, hidden from training.</p>
+<dl>
+<dt>Dataset</dt><dd>All the text a model learns from. Ours is four files of about 5 MB each.</dd>
+<dt>Licence</dt><dd>The rules for using someone's writing. All of ours is openly licensed, but still not ours to republish.</dd>
+<dt>Training set</dt><dd>The 90% the model studies.</dd>
+<dt>Validation set</dt><dd>The 10% kept back. The loss on it is the honest score.</dd>
+<dt>Overfitting</dt><dd>Memorising the training text instead of learning patterns: training loss keeps falling, validation loss stops or rises.</dd>
+</dl>
+</section>
+
+<h2 id="idea">1. The idea</h2>
+<div class="box idea"><span class="tag">💡 The idea: four kinds of text</span>
+<p><code>get_data.py</code> downloaded random samples of about 5 MB from four openly licensed collections on Hugging Face:</p>
+<div class="table-wrap"><table>
+<tr><th>set</th><th>what it is</th><th>licence</th></tr>
+<tr><td><code>simple</code></td><td>Simple English Wikipedia: written for kids and learners</td><td>CC BY-SA</td></tr>
+<tr><td><code>wiki</code></td><td>English Wikipedia</td><td>CC BY-SA</td></tr>
+<tr><td><code>youtube</code></td><td>YouTube Commons, from the Common Pile: transcripts of videos their makers published under Creative Commons licences</td><td>Creative Commons (per video)</td></tr>
+<tr><td><code>stack</code></td><td>Stack Exchange, from the Common Pile: questions and answers</td><td>CC BY-SA</td></tr>
+</table></div>
+<p>The <b>Common Pile</b> is the collection of openly licensed text the video's creator used. "CC BY-SA" means anyone may use and share the text if they credit the authors and share what they make under the same licence. That's why <code>data/</code> stays on your computer and never goes on GitHub: it isn't ours to republish.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: what you've got</span>
+<p>Real output from the lesson file:</p>
+<div class="table-wrap"><table>
+<tr><th>set</th><th class="num">documents</th><th class="num">characters</th><th class="num">tokens</th><th class="num">chars/token</th></tr>
+<tr><td>simple</td><td class="num">5,199</td><td class="num">5,009,453</td><td class="num">1,707,657</td><td class="num">3.10</td></tr>
+<tr><td>wiki</td><td class="num">2,655</td><td class="num">5,213,150</td><td class="num">1,753,679</td><td class="num">3.07</td></tr>
+<tr><td>youtube</td><td class="num">1,590</td><td class="num">5,222,949</td><td class="num">1,513,300</td><td class="num">3.48</td></tr>
+<tr><td>stack</td><td class="num">2,591</td><td class="num">5,092,272</td><td class="num">1,694,703</td><td class="num">3.01</td></tr>
+</table></div>
+<p>A peek at the start of one document from each:</p>
+<pre><code>simple   Igor Rostislavovich Shafarevich (; 3 June 1923 – 19 February...
+wiki     Bijay Dhimal (; born 4 October 1986) is a defender playing f...
+youtube  But I'm gonna pop in on Instagram, YouTube, Facebook. Let me...
+stack    Connecting and controlling my desktop with my laptop monitor...</code></pre>
+<p>You can already hear the "personalities": encyclopedia facts, chatty talk, a tech question. Notice the odd <code>(;</code> in the Wikipedia ones: something in brackets (often a pronunciation) was dropped when the text was extracted, and left a scar. Real datasets are full of scars like that.</p>
+<p>YouTube gets the most characters per token (3.48): people talking use short, common words, which the tokenizer has merged. Stack Exchange gets the fewest (3.01): code, symbols and technical words stay in pieces. Simple Wikipedia has the most documents because its articles are short.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: one tokenizer for everything</span>
+<p>You train <em>one</em> 4,096-token tokenizer on 300,000 characters from each set (1.2 million in all). Every model you build later uses the same one, so they all "speak the same token language" and their losses can be compared fairly in lesson 10. Then every set is turned into tokens once and saved in <code>runs/</code>, with token 0 between documents so the model learns where one ends.</p>
+<p>Scale check: you have about 1.7 million tokens per set. The video's creator used 5 billion tokens per set, about 3,000 times more.</p>
+</div>
+
+<h2 id="play">2. Play with it</h2>
+<div class="box play"><span class="tag">🎮 Play: where do you cut the exam off?</span>
+<p class="legend">Move the slider to choose how much of each set to keep back for validation. The bars use your real token counts and the same rule as <code>split</code>: the last part becomes validation. <span style="color:var(--play)">Blue</span> = training, <span style="color:var(--build)">orange</span> = validation.</p>
+<p><label for="vSlide">Kept back for validation: <b id="vPct">10%</b></label><br>
+<input id="vSlide" type="range" min="0" max="50" value="10" style="width:100%"></p>
+<div class="demo" id="vBars"></div>
+<p class="legend" id="vMsg"></p>
+</div>
+<p><strong>Try the ends.</strong> At 0% you have no exam at all: a model that memorised everything would look perfect. At 50% the exam is very reliable, but the model only gets to read half the text. 10% is a common middle: about 170,000 tokens is plenty to measure a loss, and 90% is left for learning.</p>
+
+<h2 id="homework">3. Build it</h2>
+<div class="box build"><span class="tag">🛠 Build</span>
+<p>Open <code>project/homework/lesson03_data.py</code>. It uses your lesson 2 tokenizer. Reading the files (<code>documents</code>), training and saving the tokenizer (<code>get_tokenizer</code>) and turning a set into saved tokens (<code>tokens</code>) are written for you. You write three small functions that they use. Test each from the <code>homework</code> folder.</p>
+</div>
+
+<ol class="steps">
+<li><p><strong><code>clean(text)</code></strong>: tidy one document. Turn every run of 3 or more newlines into exactly 2 (one blank line), every run of 2 or more spaces into 1, and strip spaces and newlines from both ends.</p>
+<p><strong>New Python:</strong> <code>re.sub(pattern, replacement, text)</code> replaces every match. In a pattern, <code>\n{3,}</code> means "3 or more newlines" and <code> {2,}</code> (a space first) means "2 or more spaces".</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "from lesson03_data import *; print(repr(clean('  Hi   there\n\n\n\nbye ')))"</code></pre>
+<pre><code>'Hi there\n\nbye'</code></pre>
+<p><code>repr</code> shows the newlines as <code>\n</code> so you can count them. If you get <code>'Hi there\nbye'</code>, you replaced the newlines with one instead of two. If there's a space at the start, you forgot <code>.strip()</code>.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> Three lines: two <code>re.sub</code> calls, then <code>return text.strip()</code>.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>text = re.sub(r"\n{3,}", "____", text)
+text = re.sub(r" {2,}", "____", text)
+return text.____()</code></pre></details></li>
+
+<li><p><strong><code>split(ids, val_fraction=0.1)</code></strong>: split a list of token ids into <code>(train, val)</code>. The <em>last</em> <code>val_fraction</code> of the list is validation. The cut point is <code>int(len(ids) * (1 - val_fraction))</code>.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "from lesson03_data import *; print(split(list(range(10)), 0.2)); print(split(list(range(10))))"</code></pre>
+<pre><code>([0, 1, 2, 3, 4, 5, 6, 7], [8, 9])
+([0, 1, 2, 3, 4, 5, 6, 7, 8], [9])</code></pre>
+<p>The second uses the default 10%. If the two parts come out the wrong way round, remember: training first, validation last.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> Slicing: <code>ids[:cut]</code> is everything before <code>cut</code>, <code>ids[cut:]</code> is the rest.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>cut = int(len(ids) * (1 - ____))
+return ids[:____], ids[cut:]</code></pre></details></li>
+
+<li><p><strong><code>chars_per_token(text, ids)</code></strong>: how many characters each token covers on average: <code>len(text) / len(ids)</code>. Higher means the tokenizer suits this text better. Return <code>0</code> if <code>ids</code> is empty, so it never divides by zero.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "from lesson03_data import *; print(chars_per_token('abcdef', [1, 2, 3]), chars_per_token('abc', []))"</code></pre>
+<pre><code>2.0 0</code></pre>
+<p>If you get <code>ZeroDivisionError</code>, check for empty <code>ids</code> first.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> One line with <code>if ... else</code> works: <code>a if condition else b</code>.</p>
+<p><b>Hint 2.</b> Fill in: <code>return len(text) / len(____) if ids else ____</code></p></details></li>
+</ol>
+
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: mark it, then run the whole file</span>
+<p>From the <code>project</code> folder:</p>
+<pre><code>python check.py 3</code></pre>
+<pre><code>Lesson 3 (lesson03_data.py, homework/)
+  ✓ clean
+  ✓ split
+  ✓ chars_per_token
+
+3 of 3 checks passed</code></pre>
+<p>Then <code>cd homework</code> and <code>python lesson03_data.py</code>. The <b>first</b> time, it trains your tokenizer and prints</p>
+<pre><code>training a 4096-token tokenizer on 1,200,000 characters (a few minutes, only once)...</code></pre>
+<p>then turns every set into tokens. Be patient: the tokenizer is plain Python learning 3,840 merges, so it takes a few minutes (longer on an older computer, or if something else is busy). Leave it running. Everything is saved in <code>runs/</code> (<code>tokenizer.json</code> and one <code>tokens_*.pt</code> per set), so the next run takes seconds. It prints:</p>
+<pre><code>set      documents  characters     tokens chars/token   a peek
+simple       5,199   5,009,453  1,707,657        3.10   Igor Rostislavovich Shafarevich (; 3 June 1923 – 19 February...
+wiki         2,655   5,213,150  1,753,679        3.07   Bijay Dhimal (; born 4 October 1986) is a defender playing f...
+youtube      1,590   5,222,949  1,513,300        3.48   But I'm gonna pop in on Instagram, YouTube, Facebook. Let me...
+stack        2,591   5,092,272  1,694,703        3.01   Connecting and controlling my desktop with my laptop monitor...
+
+How your tokenizer cuts up a sentence:
+   The| ro|b|ot| pick|ed| up| the| b|all| and| said|:| he|l|lo| world|!</code></pre>
+<p>Your numbers will match only if your download matches: <code>get_data.py</code> uses a fixed seed, but if the server skipped a page during a retry you may have slightly different documents. Small differences are fine.</p>
+<p><b>Important:</b> if you change <code>clean</code> or retrain the tokenizer later, delete <code>runs/tokenizer.json</code> and <code>runs/tokens_*.pt</code> so they're rebuilt. Otherwise the old saved ones are used.</p>
+</div>
+
+<h2 id="challenge">4. Real-world challenge</h2>
+<div class="box world"><span class="tag">🌍 Real-world challenge: guess the source</span>
+<ol>
+<li>Open <code>data/youtube.txt</code> and <code>data/stack.txt</code> in a text editor. Copy five short sentences from different sets onto paper, without labels. Can a friend or parent guess which set each came from? What gave it away?</li>
+<li>Predict, then check: which set would you expect to make a model write the most "um"s and "gonna"s? Which would make it best at answering "what is the capital of France?" You'll test this for real in lessons 10 and 11.</li>
+<li>Look for scars: find three bits of messy text (odd symbols, leftover formatting, half sentences) in any set. Could <code>clean</code> fix them? Should it?</li>
+</ol>
+<p><strong>The lesson:</strong> a model copies the voice of what it reads. Choosing and cleaning data is a huge part of building an LLM. Big labs have whole teams for it.</p>
+</div>
+
+<h2 id="check">5. Check yourself</h2>
+<details><summary>Why keep a validation set the model never trains on?</summary><p>Because a model can lower its training loss by memorising. Only the loss on text it has never seen tells you whether it learned patterns that work on new text.</p></details>
+<details><summary>Predict: <code>split(list(range(20)), 0.25)</code>?</summary><p><code>([0, 1, ..., 14], [15, 16, 17, 18, 19])</code>: the cut is at <code>int(20 × 0.75) = 15</code>.</p></details>
+<details><summary>Why one tokenizer for all four sets, not one each?</summary><p>So all models use the same tokens. Then a loss of 4.0 means the same thing for every model, and you can compare them fairly, as the video does.</p></details>
+<details><summary>Why does YouTube get 3.48 characters per token but Stack Exchange only 3.01?</summary><p>Talk uses short, common words that the tokenizer has already glued into whole tokens. Stack Exchange has code, symbols and rare technical words that stay in pieces.</p></details>
+<details><summary>Why can't you put your <code>data/</code> folder on GitHub?</summary><p>The text belongs to its authors. Its licences let us use it, but republishing has rules (credit, same licence), and it's simplest not to. Anyone can download it again with <code>get_data.py</code>.</p></details>
+
+<h2 id="deeper">6. Want to know more?</h2>
+<details><summary>How the real thing differs</summary>
+<p>The video's creator trained three identical models of about 230 million numbers on 5 billion tokens each: YouTube transcripts, Wikipedia and Stack Exchange from the Common Pile. Then one model on all of it (15 billion tokens). You're doing the same at about 1/3,000 of the data.</p>
+<p>Real labs filter far harder: they remove duplicates, spam, unsafe text and low-quality pages, and keep careful records of licences. They also keep their validation text well away from the training text, and check that test questions haven't leaked into training (called "contamination"). Our split is simpler: the last 10% of each file.</p></details>
+<details><summary>Where this connects</summary>
+<ul>
+<li>Robo-Helper <a href="../18-robot-brain/15-tiny-lm.html">week 8: a tiny language model</a> held out 50 commands and got 92% on them, but 100% on its training examples. Same lesson.</li>
+<li>Robo-Helper <a href="../18-robot-brain/03-learning-from-data.html">week 2: learning from data</a>.</li>
+<li><a href="../06-30u30/25-scaling-laws.html">30u30: scaling laws</a>: how much data a model of a given size needs.</li>
+</ul></details>
+<details><summary>Further reading</summary>
+<ul>
+<li>The video: <a href="https://www.youtube.com/watch?v=1APea4j471c">I Trained an LLM on 1.1M YouTube Videos</a>.</li>
+<li><a href="https://cs336.stanford.edu/">Stanford CS336</a> has a whole assignment on data filtering.</li>
+<li><a href="https://sebastianraschka.com/llms-from-scratch">Raschka's book</a> and <a href="https://www.youtube.com/@AndrejKarpathy">Karpathy's videos</a>.</li>
+</ul></details>
+
+<nav class="pager">
+  <a href="02-tokens.html"><small>Previous</small>Lesson 2 · Text into numbers: your own tokenizer</a>
+  <a class="next" href="04-learning.html"><small>Next</small>Lesson 4 · Learning instead of counting</a>
+</nav>
+<footer>Build Your Own LLM · Lesson 3 of 13 (homework file: lesson03_data.py)</footer>
+</main>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var SETS = [["simple", 1707657], ["wiki", 1753679], ["youtube", 1513300], ["stack", 1694703]];
+  function fmt(n) { return n.toLocaleString("en-GB"); }
+  function draw() {
+    var f = $("vSlide").value / 100, html = "", val = 0;
+    $("vPct").textContent = Math.round(f * 100) + "%";
+    SETS.forEach(function (s) {
+      var cut = Math.floor(s[1] * (1 - f)), v = s[1] - cut;
+      val += v;
+      html += "<div class='srow'><b>" + s[0] + "</b> <small>train " + fmt(cut) + " · val " + fmt(v) + "</small>" +
+        "<div class='split'><div class='tr' style='width:" + (100 - f * 100) + "%'></div><div class='va' style='width:" + (f * 100) + "%'></div></div></div>";
+    });
+    $("vBars").innerHTML = html;
+    var msg;
+    if (f === 0) msg = "No exam at all! A model that memorised every word would look perfect, and you'd never know.";
+    else if (f < 0.05) msg = "A tiny exam: " + fmt(val) + " validation tokens in all. The score jumps about from one check to the next.";
+    else if (f <= 0.2) msg = "A good balance: " + fmt(val) + " validation tokens is plenty to measure a loss, and most text is left to learn from.";
+    else msg = "A very reliable exam, but the model only reads " + Math.round((1 - f) * 100) + "% of the text. Less reading, worse model.";
+    $("vMsg").textContent = msg;
+  }
+  $("vSlide").oninput = draw;
+  draw();
+})();
+</script>
+</body>
+</html>

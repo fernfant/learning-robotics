@@ -369,3 +369,9 @@ Set up the folder structure, schema (CLAUDE.md), shared styles and the index.
 ## [2026-11-18] update | Module 27: learning track and three-week prep plan
 - Added "Learn LLMs and evals practically" (9 build-then-measure steps mapped to course pages and OpenAI docs, plus a refund-agent capstone) and a 15-day preparation plan with checklist and a curveball drill.
 - Sources: the author's other LinkedIn posts (roles post: startups-obsessed, technical, high agency; behavioural-interview tips), OpenAI Startups postings (via a mirror), OpenAI agent and eval docs. Noted that OpenAI's hosted Evals platform goes read-only 31 Oct 2026 and shuts down 30 Nov 2026. No public first-hand accounts of the round found.
+
+## [2026-11-24] ingest | Build Your Own LLM (Green Code video → our own 13-lesson course)
+- Source: Green Code, "I Trained an LLM on 1.1M YouTube Videos" (YouTube, 22 Nov 2026); transcript read in full via the user's Chrome. Sponsored by Modal; his benchmark numbers and code unpublished.
+- New chapter topics/28-build-your-own-llm/: hub + 14 lesson pages, Robo-Helper style (idea, play, build with checkpoints and hints, challenge, self-check). project/ with solutions, generated homework (make_starters.py), check.py (36 checks), get_data.py (Common Pile YouTube + Stack Exchange, Wikipedia en + simple, ~5 MB each from Hugging Face), quiz.json (40 questions, ours).
+- Everything measured on an M4 MacBook (PyTorch 2.15, MPS): 5.8M-parameter GPT, 4,096-token BPE; 10-minute run val loss 4.00; data experiment reproduces the video's finding (each model least surprised by its own kind of text; mixed = best all-rounder); modern recipe -0.32 val loss at equal steps but ~50% slower per step; quiz 35–45% (chance 25%).
+- Tools: tools/validate.py added (page checker). Course index: callout under the Robo-Helper button, card, summary row, concept map.

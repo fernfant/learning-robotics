@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 10 · Same model, different data</title>
+<link rel="stylesheet" href="../../style.css?v=16">
+<style>
+main p code, main li code, main dd code { overflow-wrap: anywhere; }
+.px-ctl label { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; margin-top: 8px; }
+.px-big { font-size: 1.4em; font-weight: 700; font-variant-numeric: tabular-nums; margin: 10px 0 4px; }
+.px-dots { display: flex; flex-wrap: wrap; gap: 3px; margin: 8px 0; }
+.px-dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+.px-dots i.on { background: var(--play); }
+.px-btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+td.best { font-weight: 700; background: var(--ok-soft); }
+</style>
+</head>
+<body>
+<main>
+<nav class="crumbs"><a href="../../index.html">LLMs &amp; Robotics</a> › <a href="index.html">Build Your Own LLM</a> › Lesson 10 of 13</nav>
+
+<div class="eyebrow"><span class="track llm">LLM</span>Build Your Own LLM · Lesson 10 of 13</div>
+<h1>Same model, different data</h1>
+<p class="lede">This is the video's big experiment. Green Code trained three identical models and changed only what they read: YouTube transcripts, Wikipedia, or Stack Exchange. Today you do the same, smaller, add a fourth model that reads everything, and measure how much the reading shapes the model.</p>
+
+<div class="card note" id="journey"><strong>Lesson 10 of 13.</strong> So far your model: ✓ has your own tokenizer ✓ is a whole GPT ✓ trains on your Mac ✓ writes sentences ✓ has modern parts, and you've measured them. <strong>Today</strong> you train four models that differ only in their data. Next: <a href="11-exam.html">Lesson 11 · Give it an exam</a>.</div>
+
+<div class="facts">
+  <div><b>Time</b>1 hour (plus about 25 minutes of training)</div>
+  <div><b>You'll need</b>Your venv, finished lessons 0–9, and all four data sets from Lesson 3</div>
+  <div><b>New words</b>perplexity, cross table, held-out text</div>
+  <div><b>Homework file</b><code>lesson10_data_matters.py</code></div>
+</div>
+
+<section class="kid" id="start">
+<h2>Start here</h2>
+<p class="big">A model becomes what it reads: give the same brain different books and you get different "people".</p>
+<p>Imagine identical twins. One spends a year watching YouTube, one reads encyclopaedias, one hangs around programmers' help forums. Same brain at the start. A year later they talk completely differently, and each one finds their own kind of text easy to follow and the others' kind confusing. That's exactly what you'll measure.</p>
+<dl>
+<dt>Perplexity</dt><dd>How many tokens the model is "choosing between", on average. e<sup>loss</sup>. Lower = less surprised.</dd>
+<dt>Cross table</dt><dd>A grid testing every model on every kind of text.</dd>
+<dt>Held-out text</dt><dd>Validation text that no model trained on, so the test is fair.</dd>
+</dl>
+</section>
+
+<h2 id="idea">1. The idea</h2>
+<div class="box idea"><span class="tag">💡 The idea: perplexity, a loss you can picture</span>
+<p>A loss of 4.376 is hard to imagine. Perplexity turns it into something you can: <code>e ** loss</code>.</p>
+<pre><code>loss 0      → perplexity 1      always sure, always right
+loss 2.303  → perplexity 10     as unsure as picking from 10 equally likely tokens
+loss 4.37   → perplexity 79     like picking from 79
+loss 8.318  → perplexity 4,096  pure guessing: every token in our vocabulary equally likely</code></pre>
+<p>A brand-new model with random numbers starts near 4,096. Your trained models get down to about 80–110 on their own kind of text: they've narrowed 4,096 choices to the equivalent of a hundred or so. The real models in the video get far lower.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: the experiment</span>
+<pre><code>             same GPT, same settings, 5 minutes each
+only_youtube ← YouTube transcripts
+only_wiki    ← Wikipedia
+only_stack   ← Stack Exchange
+mixed        ← a quarter each of YouTube, Wikipedia, Stack Exchange, Simple Wikipedia</code></pre>
+<p>Everything is the same except the data, so any difference comes from the reading. Then every model is tested on held-out text of all four kinds. That's 4 × 4 = 16 measurements: the cross table. The <code>mixed</code> model is like the video's Anton 2.1, which was trained on everything.</p>
+<p>Each run gets 5 minutes of training time (5.3–6.9 minutes in all on our M4, including the stops to measure progress). In that time the models managed 821–1,062 steps: the same clock, not quite the same number of steps.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: the cross table (real results)</span>
+<p>Perplexity of each model (rows) on held-out text of each kind (columns). The lowest in each column is highlighted:</p>
+<div class="table-wrap"><table>
+<tr><th></th><th>youtube</th><th>wiki</th><th>stack</th><th>simple</th></tr>
+<tr><th>only_youtube</th><td class="best">79</td><td>843</td><td>776</td><td>760</td></tr>
+<tr><th>only_wiki</th><td>303</td><td class="best">111</td><td>377</td><td class="best">105</td></tr>
+<tr><th>only_stack</th><td>192</td><td>521</td><td class="best">113</td><td>523</td></tr>
+<tr><th>mixed</th><td>124</td><td>156</td><td>171</td><td>135</td></tr>
+</table></div>
+<ul>
+<li><strong>Each model is least surprised by its own kind of text.</strong> The YouTube model is choosing between about 79 tokens on YouTube talk, but about 843 on Wikipedia. Wikipedia sentences are a foreign language to it.</li>
+<li><strong>only_wiki also wins on Simple Wikipedia</strong> (105), though it never read any. That makes sense: it's the same kind of writing, just with easier words.</li>
+<li><strong>The mixed model is the best all-rounder.</strong> Its worst score is 171; every other model has at least one column above 370. But it's best at nothing: it read each kind only a quarter of the time.</li>
+</ul>
+<p>Careful with one thing: don't compare across columns. 79 on YouTube against 111 on Wikipedia doesn't mean the YouTube model is cleverer. Chatty speech repeats itself a lot ("you know, I mean, so yeah"), so it's simply easier to predict than encyclopaedia text.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: four voices (real output)</span>
+<p>Each model finishes "Hi, my name is" (seed 0, 40 tokens):</p>
+<pre><code>[only_youtube] Hi, my name is a PHS.S, I'm a CS. CHS. It is a SC. What is? NL, I will do is the best to have the top
+
+[only_wiki] Hi, my name is a dray.
+
+
+The family a group of the family Navady, a species is the species of the Nemi.
+
+This described in the family Ran
+
+[only_stack] Hi, my name is a lot of that.
+
+
+The "Simgg" as "have you are to make the "e" from the "t" to "Since the "export
+
+[mixed] Hi, my name is a lot of that.
+
+
+The "Simi is known as "Att""The nove" in the Nem, and the "dimil of the Ak</code></pre>
+<p><strong>Be honest: it's mostly half-sense.</strong> Five minutes of training on a laptop is not enough for meaning. But the <em>style</em> already shows. The YouTube model talks like a person ("I'm a…", "What is?", "I will do…"). The Wikipedia model writes biology pages ("the family… a species is the species of…"). The Stack Exchange model is full of quote marks and code-ish words ("export"), like answers on a programming forum. The mixed one sounds like a muddle of the others.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: what the video found</span>
+<p>Green Code's three models were the same ~230M-parameter architecture, each trained on 5 billion tokens of its own kind of text. Only the data differed, just like yours. On one science question, where the right answer was "goosebumps", his YouTube model went for "bleeding". But on everyday common sense (SWAG: "what happens next in this everyday scene?") the YouTube model beat the others, because that's what YouTube is full of: people describing ordinary life out loud. In Lesson 11 you'll give your models an exam like that.</p>
+</div>
+
+<h2 id="play">2. Play with it</h2>
+<div class="box play"><span class="tag">🎮 Play: perplexity as choosing between N tokens</span>
+<p class="legend">Move the loss, or press a real result from the cross table. Each dot is one token the model is "choosing between" (up to 400 dots shown).</p>
+<div class="demo px-ctl">
+<label for="pxL">Loss <span id="pxLv"></span></label><input type="range" id="pxL" min="0" max="8.32" step="0.01" value="4.37">
+</div>
+<div class="px-btns" id="pxBtns"></div>
+<p class="px-big" id="pxOut"></p>
+<div class="px-dots" id="pxDots" aria-hidden="true"></div>
+<p id="pxNote"></p>
+</div>
+<p><strong>Try this.</strong> Press "only_youtube on youtube" then "only_youtube on wiki": from 79 dots to over 800. Drag the loss up by 1: the perplexity nearly triples (e ≈ 2.72). That's why a loss drop of 0.3, like RoPE's in Lesson 9, matters more than it sounds.</p>
+
+<h2 id="homework">3. Build it</h2>
+<div class="box build"><span class="tag">🛠 Build</span>
+<p>Open <code>project/homework/lesson10_data_matters.py</code>. Written for you: the four training runs (using your Lesson 7 <code>train</code>), <code>measure</code>, which tests every model on every kind of text, and the writing. You write the two functions that turn the measurements into an answer.</p>
+</div>
+
+<ol class="steps">
+<li><p><strong><code>perplexity(loss)</code></strong>: return e to the power of the loss. One line with <code>math.exp</code>.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: perplexity</span>
+<p>From <code>homework</code>. A loss of ln 10 should mean "choosing between 10", and ln 4,096 should mean pure guessing:</p>
+<pre><code>python -c "import math; from lesson10_data_matters import *; print(perplexity(math.log(10))); print(perplexity(math.log(4096)))"</code></pre>
+<pre><code>10.000000000000002
+4095.999999999997</code></pre>
+<p>The tiny bits on the end are normal computer rounding. If you see <code>2.302…</code> or <code>8.317…</code>, you returned the log, not the exp.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> Perplexity "undoes" the logarithm in the loss. <code>math.exp(x)</code> is e<sup>x</sup>.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>return math.____(loss)</code></pre></details></li>
+
+<li><p><strong><code>cross_table(losses)</code></strong>: <code>losses</code> is a dictionary whose keys are pairs <code>(model_name, set_name)</code> and whose values are losses. For every set, find the model with the <em>lowest</em> loss on it. Return a dictionary <code>set_name → model_name</code>.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: cross_table</span>
+<p>Two models <code>a</code> and <code>b</code>, two sets <code>x</code> and <code>y</code>. On <code>x</code>, b's loss (2.0) is lower; on <code>y</code>, a's (1.0) is:</p>
+<pre><code>python -c "from lesson10_data_matters import *; print(cross_table({('a', 'x'): 3.0, ('b', 'x'): 2.0, ('a', 'y'): 1.0, ('b', 'y'): 4.0}))"</code></pre>
+<pre><code>{'x': 'b', 'y': 'a'}</code></pre>
+<p>If you see <code>{'x': 'a', 'y': 'b'}</code> you picked the <em>highest</em> loss. If you see a single answer instead of one per set, you found the best model overall instead of one for each set.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> Start with an empty dictionary <code>best</code>. Loop over <code>losses.items()</code>: each item is <code>((m, s), loss)</code>. If set <code>s</code> isn't in <code>best</code> yet, or this loss is lower than the loss of the model currently stored for <code>s</code>, store <code>m</code>.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>best = {}
+for (m, s), loss in losses.____():
+    if s not in best or loss ____ losses[(best[s], s)]:
+        best[____] = m
+return best</code></pre></details></li>
+</ol>
+
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: the whole lesson</span>
+<p>From the <code>project</code> folder, <code>python check.py 10</code>:</p>
+<pre><code>Lesson 10 (lesson10_data_matters.py, homework/)
+  ✓ perplexity
+  ✓ cross_table
+
+2 of 2 checks passed</code></pre>
+<p>Then from <code>homework</code>, <code>python lesson10_data_matters.py 5</code> (5 minutes per model; about 25 minutes in all, so plug in and keep the lid open). It saves <code>runs/only_youtube.pt</code>, <code>only_wiki.pt</code>, <code>only_stack.pt</code> and <code>mixed.pt</code>, which you'll need in Lesson 11. Real output, with the samples cut (they're in section 1):</p>
+<pre><code>=== training only_youtube on youtube for 5 minutes
+   1062 steps, 8.7M tokens in 6.8 min: val loss 4.376
+
+=== training only_wiki on wiki for 5 minutes
+   858 steps, 7.0M tokens in 5.7 min: val loss 4.708
+
+=== training only_stack on stack for 5 minutes
+   821 steps, 6.7M tokens in 5.3 min: val loss 4.727
+
+=== training mixed on all four sets for 5 minutes
+   946 steps, 7.7M tokens in 6.9 min: val loss 4.980
+
+PERPLEXITY on text none of them trained on (lower = less surprised):
+                 youtube      wiki     stack    simple
+only_youtube          79       843       776       760
+only_wiki            303       111       377       105
+only_stack           192       521       113       523
+mixed                124       156       171       135
+
+Least surprised by each kind of text: {'youtube': 'only_youtube', 'wiki': 'only_wiki', 'stack': 'only_stack', 'simple': 'only_wiki'}</code></pre>
+<p>Your numbers will differ a bit (your Mac fits a different number of steps into 5 minutes), but the pattern should be the same: the lowest number in each column belongs to the model that read that kind of text.</p>
+</div>
+
+<h2 id="challenge">4. Real-world challenge</h2>
+<div class="box world"><span class="tag">🌍 Real-world challenge: guess the reader</span>
+<ol>
+<li>Ask a grown-up to copy three short bits of text without telling you where they're from: a YouTube video's captions, a Wikipedia paragraph, and a question from a forum. Can you tell which is which? What gave it away? Those clues are what your models picked up.</li>
+<li><strong>Predict first.</strong> If you trained the mixed model for 10 minutes instead of 5, would it become best at anything? Which column would it most likely win first? (Hint: look at how close it already is on each column.)</li>
+<li>Think about yourself: what you read and watch shapes how you write. What would a model trained only on your messages sound like?</li>
+</ol>
+</div>
+
+<h2 id="check">5. Check yourself</h2>
+<details><summary>What does a perplexity of 79 mean?</summary><p>On average the model is as unsure as if it were picking from 79 equally likely tokens. e<sup>4.37</sup> ≈ 79.</p></details>
+<details><summary>Why change only the data and keep everything else the same?</summary><p>So that any difference must come from the data. If you also changed the model size or the training time, you couldn't tell which change caused what.</p></details>
+<details><summary>Why did only_wiki do best on Simple Wikipedia, which it never read?</summary><p>Simple Wikipedia is the same kind of writing as Wikipedia (encyclopaedia pages, same layout and phrases), just with easier words. It's much closer to Wikipedia than to YouTube talk or forum posts.</p></details>
+<details><summary>The mixed model wins no column. Is it the worst?</summary><p>No, it's the best all-rounder: its worst perplexity is 171, while every specialist has a column above 370. It just read each kind only a quarter of the time, so a specialist beats it at its own kind.</p></details>
+<details><summary>Is the YouTube model better because 79 is the smallest number in the table?</summary><p>No. Each column is a different test. YouTube talk is easier to predict than encyclopaedia text, so everything scores lower there. Only compare numbers in the same column.</p></details>
+
+<h2 id="deeper">6. Want to know more?</h2>
+<details><summary>How the real thing differs</summary>
+<p>Real labs spend a huge amount of effort on the <em>data mix</em>: how much web text, books, code, maths and conversation, and in what order. They run small experiments like yours to choose the recipe, then train the big model once. Green Code's Anton 2.1 read 15 billion tokens of everything for about $60 on an H100. Bigger models also suffer less from the "best at nothing" problem, because they have room to learn every style at once; our 5.8 million numbers have to share. The <a href="../06-30u30/25-scaling-laws.html">scaling laws</a> page shows how loss improves with more data and bigger models.</p></details>
+<details><summary>Links</summary>
+<ul>
+<li>Robo-Helper: <a href="../18-robot-brain/03-learning-from-data.html">learning from data</a>, <a href="../18-robot-brain/15-tiny-lm.html">a tiny language model</a>.</li>
+<li><a href="../20-from-scratch/index.html">From scratch</a>, <a href="../06-30u30/25-scaling-laws.html">scaling laws</a>.</li>
+<li>The video: <a href="https://www.youtube.com/watch?v=1APea4j471c">I Trained an LLM on 1.1M YouTube Videos</a>. <a href="https://cs336.stanford.edu/">Stanford CS336</a> has whole lectures on data. <a href="https://www.youtube.com/@AndrejKarpathy">Karpathy's videos</a>, <a href="https://sebastianraschka.com/llms-from-scratch">Raschka's book</a>.</li>
+</ul></details>
+
+<nav class="pager">
+  <a href="09-modern.html"><small>Previous</small>Lesson 9 · Modern upgrades: RMSNorm, SwiGLU and RoPE</a>
+  <a class="next" href="11-exam.html"><small>Next</small>Lesson 11 · Give it an exam</a>
+</nav>
+<footer>Build Your Own LLM · Lesson 10 of 13 (homework file: lesson10_data_matters.py)</footer>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  // real perplexities from the cross table
+  const REAL = [['only_youtube on youtube', 79], ['only_youtube on wiki', 843], ['only_wiki on simple', 105], ['mixed on stack', 171]];
+  const MAXDOTS = 400;
+  $('pxBtns').innerHTML = REAL.map((r, i) => `<button data-i="${i}">${r[0]} (${r[1]})</button>`).join('');
+  $('pxBtns').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    $('pxL').value = Math.log(REAL[+b.dataset.i][1]).toFixed(2);
+    show();
+  });
+  function show() {
+    const loss = +$('pxL').value, p = Math.exp(loss), n = Math.round(p);
+    $('pxLv').textContent = loss.toFixed(2);
+    $('pxOut').textContent = `perplexity ${n.toLocaleString()}`;
+    const shown = Math.min(n, MAXDOTS);
+    $('pxDots').innerHTML = '<i class="on"></i>'.repeat(shown);
+    $('pxNote').textContent = n > MAXDOTS
+      ? `Like choosing between ${n.toLocaleString()} equally likely tokens (only ${MAXDOTS} dots drawn), out of 4,096.`
+      : n <= 1 ? 'Always sure, always right. No real model gets here.'
+      : `Like choosing between ${n} equally likely tokens, out of 4,096.`;
+  }
+  $('pxL').addEventListener('input', show);
+  show();
+})();
+</script>
+</body>
+</html>

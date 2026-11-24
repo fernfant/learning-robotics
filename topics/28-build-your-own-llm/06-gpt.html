@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 6 · The Transformer</title>
+<link rel="stylesheet" href="../../style.css?v=16">
+<style>
+main p code, main li code, main dd code { overflow-wrap: anywhere; }
+.gp-row { margin: 10px 0; }
+.gp-row label { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; }
+.gp-row select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
+.gp-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+</style>
+</head>
+<body>
+<main>
+<nav class="crumbs"><a href="../../index.html">LLMs &amp; Robotics</a> › <a href="index.html">Build Your Own LLM</a> › Lesson 6 of 13</nav>
+
+<div class="eyebrow"><span class="track llm">LLM</span>Build Your Own LLM · Lesson 6 of 13</div>
+<h1>The Transformer: a whole GPT</h1>
+<p class="lede">Today you stack attention and a small "thinking" layer into blocks, pile six blocks into a tower, and get a real GPT with 5.8 million numbers. It knows nothing yet, but it has the same shape as GPT-2 and as the model in the video.</p>
+
+<div class="card note" id="journey"><strong>Lesson 6 of 13.</strong> So far your model: ✓ guesses the next letter by counting ✓ cuts text into tokens with your own tokenizer ✓ has four kinds of text ready ✓ learns by gradient descent ✓ lets every token look back with attention. <strong>Today</strong> you assemble the whole machine. Next: <a href="07-training.html">Lesson 7 · Training for real</a>.</div>
+
+<div class="facts">
+  <div><b>Time</b>1½–2 hours</div>
+  <div><b>You'll need</b>Your venv and finished lesson 5</div>
+  <div><b>New words</b>block, residual, norm, MLP, parameter count</div>
+  <div><b>Homework file</b><code>lesson06_gpt.py</code></div>
+</div>
+
+<section class="kid" id="start">
+<h2>Start here</h2>
+<p class="big">A GPT is a tower of identical blocks: in each one the tokens first talk to each other (attention), then each one thinks on its own (MLP).</p>
+<p>Think of a group project. In every meeting, first everyone shares what they found (communicate), then everyone goes away and works on it alone (think). Each meeting adds a bit to everyone's notes rather than throwing them away. Six meetings later the notes are much richer. Our model holds six of those meetings for every token.</p>
+<dl>
+<dt>Block</dt><dd>One "communicate, then think" step. Our tower has 6; GPT-2 small has 12.</dd>
+<dt>Residual</dt><dd>The shortcut <code>x = x + ...</code>: each block adds to the notes instead of rewriting them.</dd>
+<dt>Norm</dt><dd>Rescales each token's numbers to a sensible size before a step.</dd>
+<dt>MLP</dt><dd>The thinking layer: widen to 4 times the size, bend, shrink back.</dd>
+<dt>Parameter</dt><dd>One number the model learns. Ours has 5,839,360.</dd>
+</dl>
+</section>
+
+<h2 id="idea">1. The idea</h2>
+<div class="box idea"><span class="tag">💡 The idea: the whole tower</span>
+<pre><code>token ids          [The] [ moon] [ is]
+   │
+token embedding    each id → 256 numbers        (a table: 4,096 rows × 256)
+ + position        "I'm token 0, 1, 2…" → 256 numbers
+   │
+block 1            x = x + attention(norm(x))   communicate
+                   x = x + mlp(norm(x))         think
+block 2 … block 6  the same, each with its own numbers
+   │
+norm
+   │
+output             256 numbers → 4,096 scores: "what comes next?"</code></pre>
+<p>Every token goes up the tower side by side. At the top, each position has 4,096 scores, one per token in your tokenizer. The scores at the last position are the guess for the next token.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: the shortcut (residual)</span>
+<p><code>x = x + attention(norm(x))</code> looks small but it's the reason deep towers train at all. Without the <code>x +</code>, each block would have to rebuild everything from scratch, and a mistake in block 2 would wreck everything above it. With it, a block that has nothing useful to add can add almost zero and pass the notes straight up. In Lesson 7, the gradient also flows straight down the shortcuts to the bottom blocks.</p>
+<p><strong>Norm</strong> (LayerNorm here) shifts and scales each token's 256 numbers so they average 0 with a spread of 1, then lets the model stretch them a little with 512 learned numbers (256 scales, 256 shifts). It stops numbers growing out of control as they climb the tower.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: the thinking step (MLP)</span>
+<p>Attention mixes information <em>between</em> tokens. The MLP works on each token <em>alone</em>: 256 numbers go up to 1,024, through a bend called GELU (like Robo-Helper's tanh, a curve so the network can learn more than straight lines), and back down to 256. Two-thirds of each block's numbers live here.</p>
+<div class="table-wrap"><table>
+<tr><th>Inside one block (d = 256)</th><th>Numbers</th></tr>
+<tr><td>attention: q, k, v maker (256 → 768)</td><td>196,608</td></tr>
+<tr><td>attention: output mixer (256 → 256)</td><td>65,536</td></tr>
+<tr><td>MLP up (256 → 1,024)</td><td>262,144</td></tr>
+<tr><td>MLP down (1,024 → 256)</td><td>262,144</td></tr>
+<tr><td>two norms</td><td>1,024</td></tr>
+<tr><td><b>one block</b> (12 × 256² + 4 × 256)</td><td><b>787,456</b></td></tr>
+</table></div>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: one table, used twice</span>
+<p>The token embedding is a table of 4,096 × 256 = 1,048,576 numbers that turns tokens into vectors. The output layer needs a table of the same size to turn vectors back into token scores. GPT-2's trick: use the <em>same</em> table for both (<code>self.head.weight = self.tok.weight</code>). A token that's easy to recognise is also easy to write. That saves 1,048,576 numbers, almost a fifth of our model.</p>
+<div class="table-wrap"><table>
+<tr><th>Our tiny GPT</th><th>Numbers</th></tr>
+<tr><td>token table (4,096 × 256), shared with the output</td><td>1,048,576</td></tr>
+<tr><td>position table (256 × 256)</td><td>65,536</td></tr>
+<tr><td>6 blocks × 787,456</td><td>4,724,736</td></tr>
+<tr><td>final norm</td><td>512</td></tr>
+<tr><td><b>total</b></td><td><b>5,839,360</b></td></tr>
+</table></div>
+<p>All the settings live in <code>Config</code>: <code>vocab=4096</code>, <code>block=256</code> (how many tokens it can see at once), <code>d=256</code>, <code>layers=6</code>, <code>heads=4</code>, <code>dropout=0.1</code>. Dropout switches off a random 10% of numbers while training, so the model can't lean too hard on any one of them.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: same design, different sizes</span>
+<p>Your finished <code>lesson06_gpt.py</code> builds three models with the same code and counts their numbers. Real output:</p>
+<pre><code>tiny (this course)        5.8 million numbers
+the video's Anton v2    203.6 million numbers
+GPT-2 small             124.4 million numbers</code></pre>
+<p>"Anton v2" here is a config shaped like the video's model (12 layers, d = 1,024, GPT-2's 50,257-token vocabulary). With our settings that's about 200 million; Green Code quotes 230 million for his. The gap comes from details of his design we don't copy exactly. Either way, his is about 35–40 times bigger than ours. The code is the same; only the numbers in <code>Config</code> change.</p>
+<pre><code>An untrained model on random tokens: loss 8.06. Pure guessing among 4096 tokens would be ln(4096) = 8.32, so it knows nothing yet.</code></pre>
+<p>Remember Lesson 4: a loss of ln(4,096) = 8.32 means "every token equally likely". The untrained model scores about 8.0–8.1 (it changes a little each run, because the starting numbers are random). Why a bit <em>under</em> 8.32? The test is lazy: it asks the model to predict the very tokens it was given, and because the input and output share one table, a random model leans very slightly towards repeating its input. Asked to predict different random tokens, the same model scores 8.33. Either way, it knows nothing. Lesson 7 changes that.</p>
+</div>
+
+<h2 id="play">2. Play with it</h2>
+<div class="box play"><span class="tag">🎮 Play: build a model, count its numbers</span>
+<p class="legend">The same formula as <code>count_params</code> gives for our GPT class: vocab × d + window × d + layers × (12 × d² + 4 × d) + 2 × d. Try the presets, then move the sliders.</p>
+<div class="gp-presets">
+<button data-p="4096,256,256,6">Ours (tiny)</button>
+<button data-p="50257,1024,768,12">GPT-2 small</button>
+<button data-p="50257,1024,1024,12">Shaped like Anton v2</button>
+</div>
+<div class="demo">
+<div class="gp-row"><label for="gpL">Layers (blocks) <span id="gpLv"></span></label><input type="range" id="gpL" min="1" max="48" step="1" value="6"></div>
+<div class="gp-row"><label for="gpD">d (numbers per token) <span id="gpDv"></span></label><input type="range" id="gpD" min="64" max="2048" step="64" value="256"></div>
+<div class="gp-row"><label for="gpV">Vocabulary <select id="gpV"><option>4096</option><option>8000</option><option>32000</option><option>50257</option></select></label></div>
+<div class="gp-row"><label for="gpB">Window (tokens it sees) <select id="gpB"><option>256</option><option>1024</option><option>2048</option></select></label></div>
+</div>
+<div class="stats">
+  <div class="stat"><div class="k">Embeddings</div><div class="v" id="gpE">–</div></div>
+  <div class="stat"><div class="k">Blocks</div><div class="v" id="gpBl">–</div></div>
+  <div class="stat"><div class="k">Total</div><div class="v" id="gpT">–</div></div>
+  <div class="stat"><div class="k">Memory (4 bytes each)</div><div class="v" id="gpM">–</div></div>
+</div>
+<p class="legend" id="gpNote"></p>
+</div>
+<p><strong>Try this.</strong> From "Ours", double d from 256 to 512. Does the total double? (No: the blocks grow with d², so they go up about 4 times.) Now double the layers instead: the blocks double, the embeddings stay put. Doubling d is the expensive one.</p>
+
+<h2 id="homework">3. Build it</h2>
+<div class="box build"><span class="tag">🛠 Build</span>
+<p>Open <code>project/homework/lesson06_gpt.py</code>. <code>Config</code>, <code>MLP</code>, the norm and MLP makers, <code>Block.__init__</code> and <code>GPT.__init__</code> (with the shared table) are written for you. It imports your <code>lesson05_attention.py</code>, so finish that first. You write three things: <code>Block.forward</code>, <code>count_params</code> and <code>GPT.forward</code>.</p>
+</div>
+
+<ol class="steps">
+<li><p><strong><code>Block.forward(self, x)</code></strong>: two lines, each with a shortcut. First communicate: norm, attention, dropout, add to <code>x</code>. Then think: norm, MLP, dropout, add to <code>x</code>. Return <code>x</code>. Each block keeps the shape exactly the same.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "import torch; from lesson06_gpt import *; c = Config(vocab=50, block=16, d=32, layers=2, heads=4); print(Block(c)(torch.randn(2, 10, 32)).shape)"</code></pre>
+<pre><code>torch.Size([2, 10, 32])</code></pre>
+<p>If you see a shape error inside attention, you probably called <code>self.attn</code> on the wrong thing. If it says <code>NotImplementedError: Lesson 5</code>, finish lesson 5 first.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> The docstring is nearly the code: <code>self.norm1</code>, <code>self.attn</code>, <code>self.drop</code>, then <code>self.norm2</code>, <code>self.mlp</code>, <code>self.drop</code>.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>x = x + self.drop(self.attn(self.____(x)))
+x = ____ + self.drop(self.mlp(self.norm2(x)))
+return x</code></pre></details></li>
+
+<li><p><strong><code>count_params(model)</code></strong>: add up how many numbers every parameter tensor holds. <code>model.parameters()</code> hands you each tensor; <code>p.numel()</code> says how many numbers it has. The shared table is only counted once, because PyTorch lists it once.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "import torch; from lesson06_gpt import *; print(count_params(torch.nn.Linear(3, 2)), count_params(GPT(Config())))"</code></pre>
+<pre><code>8 5839360</code></pre>
+<p><code>Linear(3, 2)</code> has 3 × 2 weights + 2 biases = 8. If you get 6,887,936 for the GPT, you counted the shared table twice (did you loop over <code>state_dict()</code> instead of <code>parameters()</code>?).</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> One line with <code>sum(...)</code> over a loop.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>return sum(p.____() for p in model.____())</code></pre></details></li>
+
+<li><p><strong><code>GPT.forward(self, idx, targets=None)</code></strong>: the tower picture as code. Look up the token table; add the position table if there is one; go through every block; norm; output scores. If <code>targets</code> are given, also work out the loss with <code>F.cross_entropy</code>, which wants the scores flattened to <code>(batch × t, vocab)</code> and the targets to <code>(batch × t)</code>.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "import torch; from lesson06_gpt import *; torch.manual_seed(0); m = GPT(Config()); x = torch.randint(0, 4096, (2, 16)); logits, loss = m(x, x); print(tuple(logits.shape), round(loss.item(), 2))"</code></pre>
+<pre><code>(2, 16, 4096) 8.13</code></pre>
+<p>The shape must match exactly. The loss should be near 8 (below ln(4,096) = 8.32); 8.13 if you did the steps in the docstring order. A loss of <code>None</code> means you forgot the targets part. An error about <code>view</code> means you flattened the wrong thing: <code>logits.view(-1, logits.size(-1))</code>.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> <code>t = idx.size(1)</code>. The positions are <code>torch.arange(t, device=idx.device)</code>. Use a <code>for b in self.blocks:</code> loop.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>t = idx.size(1)
+x = self.tok(____)
+if self.pos is not None:
+    x = x + self.pos(torch.arange(____, device=idx.device))
+for b in self.blocks:
+    x = ____
+logits = self.head(self.norm(x))
+loss = None if targets is None else F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(____))
+return logits, loss</code></pre></details></li>
+</ol>
+
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: the whole lesson</span>
+<p>From the <code>project</code> folder, <code>python check.py 6</code>:</p>
+<pre><code>Lesson 6 (lesson06_gpt.py, homework/)
+  ✓ count_params
+  ✓ Block
+  ✓ GPT forward
+  ✓ no peeking
+
+4 of 4 checks passed</code></pre>
+<p>"no peeking" changes token 7 onwards and checks the guesses for tokens 0–4 don't move. If it fails, your lesson 5 mask is letting tokens see the future. Then from <code>homework</code>, <code>python lesson06_gpt.py</code> prints the three model sizes and the untrained loss from section 1 (your loss may be a little different from 8.06: the starting numbers are random).</p>
+</div>
+
+<h2 id="challenge">4. Real-world challenge</h2>
+<div class="box world"><span class="tag">🌍 Real-world challenge: predict, then count</span>
+<ol>
+<li>With pencil and paper and the formula from the demo, predict the size of <code>Config(layers=12)</code> (everything else as ours). Then check it with <code>count_params</code>. (Hint: only the blocks change.)</li>
+<li>Predict <code>Config(d=512, heads=8)</code>. Which part grew the most?</li>
+<li>Play "residual telephone" with three friends: pass a sentence along, but each person may only <em>add</em> one word, never change one. Then play normal telephone, where each person retells the whole thing. Which keeps the original sentence better? That's what the shortcut does for the tower.</li>
+</ol>
+</div>
+
+<h2 id="check">5. Check yourself</h2>
+<details><summary>What are the two steps inside a block?</summary><p>Communicate (attention: tokens look at earlier tokens) and think (MLP: each token works alone). Each step is wrapped in a norm and a shortcut.</p></details>
+<details><summary>What does the <code>x +</code> shortcut buy us?</summary><p>Each block only has to add a little, and both the information and the training signal can travel straight through the tower. Without it, deep towers barely train.</p></details>
+<details><summary>Why is the untrained loss about 8 and not 0?</summary><p>Random numbers spread the guesses almost evenly over 4,096 tokens, and even guessing scores ln(4,096) = 8.32. It comes out a bit lower only because the test asks it to repeat its own input tokens, which the shared table makes very slightly easier.</p></details>
+<details><summary>Where do most of the 5.8 million numbers live?</summary><p>In the 6 blocks: 4,724,736, about 81%. The token table is next with 1,048,576.</p></details>
+<details><summary>Why can the input and output share one table?</summary><p>Both link tokens and their 256-number vectors, one in each direction. Sharing saves a million numbers and works about as well.</p></details>
+
+<h2 id="deeper">6. Want to know more?</h2>
+<details><summary>How the real thing differs</summary>
+<p>This is GPT-2's design, the "vintage car" in the video. GPT-2 small is exactly this code with 12 layers, d = 768, 12 heads, a 1,024-token window and 50,257 tokens: 124.4 million numbers. Green Code kept that skeleton and swapped in newer parts: RMSNorm instead of LayerNorm, SwiGLU instead of the GELU MLP, and RoPE instead of the position table. You do the same in <a href="09-modern.html">Lesson 9</a>. Llama-style models use the same parts at billions of numbers and usually don't share the input and output tables. The "norm before each step" order we use (pre-norm) is what GPT-2 introduced; the original 2017 Transformer put the norm after.</p></details>
+<details><summary>Links</summary>
+<ul>
+<li>Robo-Helper: <a href="../18-robot-brain/04-neuron.html">the neuron</a>, <a href="../18-robot-brain/15-tiny-lm.html">a tiny language model</a> (2,702 numbers; now you have 5.8 million), <a href="../18-robot-brain/15b-attention.html">attention stretch</a>.</li>
+<li><a href="../26-visual-explainers.html">Visual explainers</a>: bbycroft's LLM visualisation walks through every block of a GPT in 3D.</li>
+<li><a href="../06-30u30/14-annotated-transformer.html">30u30 Day 14: The annotated Transformer</a>, <a href="../06-30u30/25-scaling-laws.html">Day 25: Scaling laws</a> (how bigger models get better), <a href="../20-from-scratch/index.html">From scratch</a>.</li>
+<li>The video: <a href="https://www.youtube.com/watch?v=1APea4j471c">I Trained an LLM on 1.1M YouTube Videos</a>. <a href="https://www.youtube.com/@AndrejKarpathy">Karpathy's videos</a> build GPT-2 with this same structure. <a href="https://sebastianraschka.com/llms-from-scratch">Raschka's book</a>, chapter 4. <a href="https://cs336.stanford.edu/">Stanford CS336</a>.</li>
+</ul></details>
+
+<nav class="pager">
+  <a href="05-attention.html"><small>Previous</small>Lesson 5 · Attention: words looking back</a>
+  <a class="next" href="07-training.html"><small>Next</small>Lesson 7 · Training for real</a>
+</nav>
+<footer>Build Your Own LLM · Lesson 6 of 13 (homework file: lesson06_gpt.py)</footer>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  // same count as count_params(GPT(Config(...))) with LayerNorm, GELU MLP, learned positions and a shared table
+  const count = (v, b, d, l) => v * d + b * d + l * (12 * d * d + 4 * d) + 2 * d;
+  const fmt = n => n >= 1e9 ? (n / 1e9).toFixed(2) + ' bn' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' M' : n.toLocaleString('en-GB');
+
+  function show() {
+    const v = +$('gpV').value, b = +$('gpB').value, d = +$('gpD').value, l = +$('gpL').value;
+    const t = count(v, b, d, l), blocks = l * (12 * d * d + 4 * d);
+    $('gpLv').textContent = l;
+    $('gpDv').textContent = d;
+    $('gpE').textContent = fmt(v * d + b * d);
+    $('gpBl').textContent = fmt(blocks);
+    $('gpT').textContent = fmt(t);
+    $('gpM').textContent = (t * 4 / 1e6).toFixed(0) + ' MB';
+    $('gpNote').textContent = `${t.toLocaleString('en-GB')} numbers: ${(blocks / t * 100).toFixed(0)}% in the blocks, ${(t / 5839360).toFixed(1)} times our tiny model.`;
+  }
+  document.querySelectorAll('button[data-p]').forEach(btn => btn.onclick = () => {
+    const [v, b, d, l] = btn.dataset.p.split(',');
+    $('gpV').value = v; $('gpB').value = b; $('gpD').value = d; $('gpL').value = l;
+    show();
+  });
+  ['gpL', 'gpD', 'gpV', 'gpB'].forEach(id => $(id).addEventListener('input', show));
+  show();
+})();
+</script>
+</body>
+</html>

@@ -90,6 +90,9 @@ MODULES = [
       ("Google PAIR AI Explorables (corrected link)", "https://pair.withgoogle.com/explorables/"), ("Abhik Sarkar's transformer concepts (corrected link)", "https://abhik.xyz/concepts/category/transformers"),
       ("Visual Guide to Attention Variants", "https://magazine.sebastianraschka.com/p/visual-attention-variants"), ("Modular LLM Inference Handbook", "https://handbook.modular.com/llm-inference-basics/what-is-llm-inference/")]),
     ("27", "https://www.linkedin.com/feed/update/urn:li:activity:7528814957145047040/", "Wulfie Bain (OpenAI, Startups team)", "18 Nov 2026", "LinkedIn post (part 4 of a hiring-tips series; read via the user's account)", []),
+    ("28", "https://www.youtube.com/watch?v=1APea4j471c", "Green Code (YouTube)", "22 Nov 2026", "Video, 16 min (transcript read via the user's browser); our own 13-lesson course built on it",
+     [("Stanford CS336", "https://cs336.stanford.edu/"), ("Common Pile on Hugging Face", "https://huggingface.co/common-pile"),
+      ("Wikipedia dataset (Hugging Face)", "https://huggingface.co/datasets/wikimedia/wikipedia"), ("Raschka, Build an LLM from Scratch", "https://sebastianraschka.com/llms-from-scratch")]),
 ]
 
 e = html.escape

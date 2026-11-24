@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 2 · Text into numbers: your own tokenizer</title>
+<link rel="stylesheet" href="../../style.css?v=16">
+<style>
+main p code, main li code, main dd code { overflow-wrap: anywhere; }
+#bIn { width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
+.toks { display: flex; flex-wrap: wrap; gap: 3px; margin: 10px 0; }
+.toks span { font: .95rem var(--mono); padding: 2px 4px; border-radius: 4px; border: 1px solid var(--play); background: var(--card); white-space: pre; }
+.toks span.new { background: var(--ok-soft); border-color: var(--ok); }
+#bMerges { font: .85rem var(--mono); max-height: 160px; overflow-y: auto; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+<nav class="crumbs"><a href="../../index.html">LLMs &amp; Robotics</a> › <a href="index.html">Build Your Own LLM</a> › Lesson 2 of 13</nav>
+
+<div class="eyebrow"><span class="track llm">LLM</span>Build Your Own LLM · Lesson 2 of 13</div>
+<h1>Text into numbers: your own tokenizer</h1>
+<p class="lede">A model can only do maths on numbers, so text has to become a list of whole numbers first. Today you build the same kind of tokenizer GPT uses, byte-pair encoding (BPE), and train it on real text. Its list of "glue these two together" rules <em>is</em> the tokenizer.</p>
+<div class="card note" id="journey"><strong>Lesson 2 of 13.</strong> So far your model: ✓ runs on your GPU ✓ guesses the next letter by counting ✓ invents words ✓ measures its surprise (loss). <strong>Today</strong> it gets a proper vocabulary: word pieces instead of single letters. Next: <a href="03-data.html">Lesson 3 · Your data: four kinds of text</a>.</div>
+
+<div class="facts">
+  <div><b>Time</b>2 hours</div>
+  <div><b>You'll need</b>lessons 0–1 done</div>
+  <div><b>New words</b>token, byte, BPE, merge, vocabulary</div>
+  <div><b>Homework file</b><code>lesson02_tokens.py</code></div>
+</div>
+
+<section class="kid" id="start">
+<h2>Start here</h2>
+<p class="big">Start with single letters, then keep gluing the most common neighbouring pair into a new piece, until you have the number of pieces you want.</p>
+<p>Think of texting. You type "lol", "brb", "tbh" so often that they feel like one thing, not three letters. BPE does that automatically: whatever appears together most often gets its own token. " the" becomes one token fast. A rare word like "photosynthesis" stays in several pieces.</p>
+<dl>
+<dt>Token</dt><dd>One piece of text, stored as a whole number. Could be a letter, part of a word or a whole word.</dd>
+<dt>Byte</dt><dd>How computers store text: numbers from 0 to 255. "A" is 65. "é" is two bytes. An emoji is four.</dd>
+<dt>BPE (byte-pair encoding)</dt><dd>Start with the 256 bytes as tokens; repeatedly merge the most common pair into a new token.</dd>
+<dt>Merge</dt><dd>One glue rule: "token 104 then token 101 becomes token 300".</dd>
+<dt>Vocabulary</dt><dd>All the tokens the model knows. Ours will have 4,096. GPT-2 has 50,257.</dd>
+</dl>
+</section>
+
+<h2 id="idea">1. The idea</h2>
+<div class="box idea"><span class="tag">💡 The idea: three ways to cut up "robot"</span>
+<div class="table-wrap"><table>
+<tr><th>tokens are</th><th>"robot" becomes</th><th>good</th><th>bad</th></tr>
+<tr><td>letters</td><td><code>r o b o t</code> (5)</td><td>tiny vocabulary, any text works</td><td>very long sequences to read</td></tr>
+<tr><td>whole words</td><td><code>robot</code> (1)</td><td>short sequences</td><td>millions of words; a new word breaks it</td></tr>
+<tr><td>BPE pieces</td><td>somewhere between</td><td>common words are 1 token, rare ones still work</td><td>has to be trained</td></tr>
+</table></div>
+<p>BPE gets the best of both. That's why GPT-2, Llama and Claude all use a version of it.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: bytes first, so nothing can break</span>
+<p>Every computer already stores text as bytes. So we start with 256 tokens, one per byte, and <em>any</em> text works, even emoji or Chinese. Real output from the lesson file:</p>
+<pre><code>1) BYTES: [72, 105, 32, 114, 111, 98, 111, 116, 33, 32, 195, 169]  &lt;- 'é' is two bytes</code></pre>
+<p>That's <code>"Hi robot! é"</code>: H is 72, i is 105, a space is 32, and é is the two bytes 195 and 169.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: glue the most common pair, again and again</span>
+<p>Train on one sentence, <code>"the robot picked up the red block and put the red block in the bin"</code>, with just 20 merges. Real result, with <code>|</code> between tokens:</p>
+<pre><code>the| robot| picked| |u|p| the| red| block| |a|n|d| p|u|t| the| red| block| |in| the| b|in</code></pre>
+<p>Words that appear more than once ("the", "red", "block") got glued into whole tokens. "and" and "put" appear once, so they stay as letters. Notice the space sticks to the <em>front</em> of a word: " the" is a token. Before counting, the text is cut into word-ish chunks (<code>"Hi there!"</code> → <code>"Hi"</code>, <code>" there"</code>, <code>"!"</code>), and merges never cross a chunk. GPT-2 does that too.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: a rare word stays in pieces</span>
+<p>In the next lesson you train a 4,096-token tokenizer on 1.2 million characters from all four kinds of text. It cuts a sentence like this (real output):</p>
+<pre><code>The| ro|b|ot| pick|ed| up| the| b|all| and| said|:| he|l|lo| world|!</code></pre>
+<p>Be honest about this: even with 4,096 tokens, " robot" is still <code> ro|b|ot</code>, three pieces. "robot" is rare in Wikipedia, YouTube talk and Stack Exchange, so it never earned a merge. GPT-2 has 50,257 tokens, trained on far more text, so many more words get their own token. A bigger vocabulary means shorter sequences, but a bigger model (it needs a row of numbers for every token).</p>
+</div>
+
+<h2 id="play">2. Play with it</h2>
+<div class="box play"><span class="tag">🎮 Play: watch BPE glue tokens together</span>
+<p class="legend">Type a sentence. Each press of "Next merge" counts every neighbouring pair inside the chunks, glues the most common one, and shows the new token in green. (To keep it readable this demo starts from letters, not bytes. For plain English that's the same thing.)</p>
+<p><label for="bIn">Text to train on:</label><br>
+<input id="bIn" value="the cat and the hat sat on the mat, then the cat sat on the hat"></p>
+<p><button id="bNext">Next merge</button> <button id="bTen">10 merges</button> <button id="bReset">Start again</button></p>
+<div class="toks" id="bToks"></div>
+<div class="stats">
+  <div class="stat"><div class="k">Merges</div><div class="v" id="bN">0</div></div>
+  <div class="stat"><div class="k">Tokens</div><div class="v" id="bCount">–</div></div>
+  <div class="stat"><div class="k">Characters</div><div class="v" id="bLetters">–</div></div>
+</div>
+<p><b>Merges learned (in order):</b></p>
+<div id="bMerges" class="demo">–</div>
+</div>
+<p><strong>Notice:</strong> the token count drops fast at first (common pairs like "th" and "at") and then slower and slower. When no pair appears twice, BPE is just gluing one-offs. With real text, 4,096 tokens takes 3,840 merges and still leaves rare words in pieces.</p>
+
+<h2 id="homework">3. Build it</h2>
+<div class="box build"><span class="tag">🛠 Build</span>
+<p>Open <code>project/homework/lesson02_tokens.py</code>. The chunk splitter <code>CHUNK</code> and the <code>Tokenizer</code> class are written for you: give it your list of merges and it can <code>encode</code> text into ids, <code>decode</code> ids back into text, <code>show</code> how text is cut up, and <code>save</code> / <code>load</code> itself. You write the four functions that learn the merges. Test each from the <code>homework</code> folder.</p>
+</div>
+
+<ol class="steps">
+<li><p><strong><code>to_bytes(text)</code></strong>: the starting tokens: the text's bytes as a list of numbers. <code>text.encode("utf-8")</code> gives bytes; <code>list(...)</code> turns them into a list of ints.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "from lesson02_tokens import *; print(to_bytes('Hi'), to_bytes('é'), to_bytes('🤖'))"</code></pre>
+<pre><code>[72, 105] [195, 169] [240, 159, 164, 150]</code></pre>
+<p>The robot emoji is four bytes. If you see <code>[72, 105]</code> but <code>[233]</code> for é, you used <code>ord</code> on each letter instead of encoding to UTF-8 bytes.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> One line.</p>
+<p><b>Hint 2.</b> Fill in: <code>return list(text.____("utf-8"))</code></p></details></li>
+
+<li><p><strong><code>pair_counts(words)</code></strong>: <code>words</code> is a dict: chunk (a tuple of token ids) → how many times that chunk appears. Count every neighbouring pair of ids, weighted by the chunk's count. So <code>{(1, 2, 3): 10, (2, 3): 4}</code> gives <code>(1, 2)</code> 10 times and <code>(2, 3)</code> 10 + 4 = 14 times. Counting each <em>different</em> chunk once (times its count) instead of every word in the text is what makes training fast.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "from lesson02_tokens import *; print(dict(pair_counts({(1, 2, 3): 10, (2, 3): 4})))"</code></pre>
+<pre><code>{(1, 2): 10, (2, 3): 14}</code></pre>
+<p>If you get <code>{(1, 2): 1, (2, 3): 2}</code>, you added 1 instead of the chunk's count <code>n</code>.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> <code>for ids, n in words.items():</code> then <code>zip(ids, ids[1:])</code> for the pairs, just like lesson 1.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>counts = Counter()
+for ids, n in words.items():
+    for pair in zip(ids, ids[____:]):
+        counts[pair] += ____
+return counts</code></pre></details></li>
+
+<li><p><strong><code>merge(ids, pair, new_id)</code></strong>: replace every place where <code>pair</code> appears side by side with <code>new_id</code>. Walk left to right with an index <code>i</code>. If <code>ids[i]</code> and <code>ids[i + 1]</code> are the pair, write <code>new_id</code> and jump 2; otherwise copy <code>ids[i]</code> and step 1. Matches can't overlap: <code>[5, 5, 5]</code> with pair <code>(5, 5)</code> is <code>[7, 5]</code>, not <code>[7, 7]</code>.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "from lesson02_tokens import *; print(merge([1, 2, 3, 1, 2], (1, 2), 9), merge([5, 5, 5], (5, 5), 7))"</code></pre>
+<pre><code>[9, 3, 9] [7, 5]</code></pre>
+<p>If you get <code>IndexError</code>, you looked at <code>ids[i + 1]</code> on the last item: check <code>i &lt; len(ids) - 1</code> first. If you get <code>[7, 7]</code>, you only stepped 1 after a match.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> A <code>while i &lt; len(ids):</code> loop, because you sometimes jump by 2. A <code>for</code> loop can't do that.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>out, i = [], 0
+while i &lt; len(ids):
+    if i &lt; len(ids) - 1 and (ids[i], ids[i + 1]) == pair:
+        out.append(____)
+        i += ____
+    else:
+        out.append(ids[i])
+        i += 1
+return out</code></pre></details></li>
+
+<li><p><strong><code>train_bpe(text, vocab_size)</code></strong>: put it together.</p>
+<ol>
+<li>Cut the text with <code>CHUNK.findall(text)</code> and count chunks: <code>words = Counter(tuple(to_bytes(c)) for c in CHUNK.findall(text))</code>.</li>
+<li>For each <code>new_id</code> from 256 up to <code>vocab_size - 1</code>: count pairs, take the most common (<code>max(counts, key=counts.get)</code>), record <code>(pair, new_id)</code>, and merge it inside every chunk, building a new <code>Counter</code>. Stop early if there are no pairs left.</li>
+<li>Return the list of merges.</li>
+</ol>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "from lesson02_tokens import *; print(train_bpe('aaab aaab aaab', 260))"</code></pre>
+<pre><code>[((97, 97), 256), ((256, 97), 257), ((257, 98), 258), ((32, 258), 259)]</code></pre>
+<p>Read it: "aa" (97, 97) became 256, then "aa"+"a" became 257, then "aaa"+"b" became 258, then space + "aaab" became 259. Now one more test: a tokenizer must give back exactly what it was given.</p>
+<pre><code>python -c "from lesson02_tokens import *; t = Tokenizer(train_bpe('aaab aaab aaab', 260)); print(t.show('aaab aaab'), t.encode('aaab aaab'))"</code></pre>
+<pre><code>aaab| aaab [258, 259]</code></pre>
+<p>If the first merge isn't <code>(97, 97)</code>, check you merge inside <em>every</em> chunk and use the new counts each time round. If you get a list of 4 identical merges, you forgot to replace <code>words</code> with the merged version.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> Inside the loop, the new chunk is <code>tuple(merge(ids, pair, new_id))</code>, and its count is still <code>n</code>.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>words = Counter(tuple(to_bytes(c)) for c in CHUNK.findall(text))
+merges = []
+for new_id in range(256, ____):
+    counts = pair_counts(words)
+    if not counts:
+        break
+    pair = max(counts, key=counts.get)
+    merges.append((pair, ____))
+    merged = Counter()
+    for ids, n in words.items():
+        merged[tuple(merge(ids, pair, new_id))] += ____
+    words = ____
+return merges</code></pre>
+<p>The worked solution adds one speed-up: it only calls <code>merge</code> on chunks that contain <code>pair[0]</code>. Yours works without it, just a bit slower.</p></details></li>
+</ol>
+
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: mark it, then run the whole file</span>
+<p>From the <code>project</code> folder:</p>
+<pre><code>python check.py 2</code></pre>
+<pre><code>Lesson 2 (lesson02_tokens.py, homework/)
+  ✓ to_bytes
+  ✓ pair_counts
+  ✓ merge
+  ✓ train_bpe
+  ✓ round trip
+
+5 of 5 checks passed</code></pre>
+<p>"round trip" encodes <code>"Hello robot! héllo"</code> and decodes it again; it must come back exactly. Then <code>cd homework</code> and <code>python lesson02_tokens.py</code>. It trains 256 merges on the first 300,000 characters of Simple Wikipedia:</p>
+<pre><code>1) BYTES: [72, 105, 32, 114, 111, 98, 111, 116, 33, 32, 195, 169]  &lt;- 'é' is two bytes
+2) 20 merges learned from one sentence: the| robot| picked| |u|p| the| red| block| |a|n|d| p|u|t| the| red| block| |in| the| b|in
+   456 tokens; latest merge (32, 304) -&gt; 455
+3) 256 merges learned from 300,000 characters in 3 s
+   The| |ro|b|ot| p|ic|k|ed| |up| the| b|all|.   (29 letters -&gt; 15 tokens)
+   P|h|ot|os|y|n|t|he|s|is| h|ap|p|en|s| in| le|av|es|.   (33 letters -&gt; 20 tokens)
+   Z|x|q|v| b|l|or|p|!   (11 letters -&gt; 9 tokens)</code></pre>
+<p>Your tokens should match; the seconds will differ (and yours may be slower without the speed-up, which is fine). With only 512 tokens, "Photosynthesis" is 10 pieces and nonsense "Zxqv blorp!" is nearly one token per letter. Lesson 3 trains the full 4,096-token version.</p>
+</div>
+
+<h2 id="challenge">4. Real-world challenge</h2>
+<div class="box world"><span class="tag">🌍 Real-world challenge: BPE by hand</span>
+<ol>
+<li>On paper write <code>banana bandana</code>. Count every neighbouring pair of letters inside each word. Which is most common? Glue it (write it as one box) and count again. Do 3 merges.</li>
+<li>Predict, then check in Python: how many tokens is your own name with the lesson 2 tokenizer? (Add it to the list of sentences at the bottom of the file.) Is it more or fewer than its letters?</li>
+<li>Change <code>512</code> to <code>1024</code> in the file and run it again. Predict first: will "Photosynthesis happens in leaves." take fewer than 20 tokens?</li>
+</ol>
+<p><strong>The lesson:</strong> what's common in the training text gets short; what's rare stays long. A tokenizer trained on Wikipedia is a bit worse at Stack Exchange code, and the other way round.</p>
+</div>
+
+<h2 id="check">5. Check yourself</h2>
+<details><summary>Why start from 256 bytes rather than the 26 letters?</summary><p>So any text at all can be encoded: capital letters, punctuation, accents, emoji, any language. Nothing is ever "unknown".</p></details>
+<details><summary>Predict: <code>merge([1, 2, 1, 2, 1], (1, 2), 8)</code>?</summary><p><code>[8, 8, 1]</code>. Two matches, and the final 1 has nothing after it.</p></details>
+<details><summary>Why does the space go in front of the word (" the")?</summary><p>The chunk splitter keeps the space with the word after it. So " the" in the middle of a sentence is a single token, and the model doesn't spend a separate token on every space.</p></details>
+<details><summary>Why is " robot" still 3 tokens with a 4,096-token tokenizer?</summary><p>"robot" is rare in the training text, so its pairs never became the most common. Common words like " the", " and", " world" got merged first. GPT-2 has 50,257 tokens and saw far more text, so far more words are whole tokens.</p></details>
+<details><summary>What exactly do you save to keep your tokenizer?</summary><p>Just the list of merges, in order. <code>Tokenizer.save</code> writes it to a small JSON file. Replaying the merges is all it takes to encode new text.</p></details>
+
+<h2 id="deeper">6. Want to know more?</h2>
+<details><summary>How the real thing differs</summary>
+<p>GPT-2's tokenizer has 50,257 tokens: 256 bytes, 50,000 merges and one special "end of text" token. Newer models use 100,000 to 200,000 tokens. Ours has 4,096, because every token needs its own row of numbers in the model, and a tiny model can't afford 50,000 rows. Our "end of document" marker is simply byte 0, which never appears in normal text.</p>
+<p>Real tokenizers also use a cleverer chunk splitter (for numbers, apostrophes, and many languages) and are trained on gigabytes, not a few hundred thousand characters. The algorithm is the one you just wrote.</p></details>
+<details><summary>Where this connects</summary>
+<ul>
+<li>Robo-Helper <a href="../18-robot-brain/08-words-as-numbers.html">week 7: next-word model</a> used whole words as tokens, and every new word broke it. BPE fixes that.</li>
+<li><a href="../26-visual-explainers.html">Visual explainers</a>: the Transformer Explainer shows tokens going into a real GPT-2.</li>
+<li><a href="../20-from-scratch/index.html">From scratch</a> has more build-it-yourself projects.</li>
+</ul></details>
+<details><summary>Further reading</summary>
+<ul>
+<li>Andrej Karpathy has a whole video building the GPT tokenizer: <a href="https://www.youtube.com/@AndrejKarpathy">his YouTube channel</a>.</li>
+<li><a href="https://cs336.stanford.edu/">Stanford CS336</a> assignment 1 has you build a BPE tokenizer too.</li>
+<li><a href="https://sebastianraschka.com/llms-from-scratch">Raschka's book</a>, chapter 2, on working with text.</li>
+</ul></details>
+
+<nav class="pager">
+  <a href="01-counting.html"><small>Previous</small>Lesson 1 · Guess the next letter by counting</a>
+  <a class="next" href="03-data.html"><small>Next</small>Lesson 3 · Your data: four kinds of text</a>
+</nav>
+<footer>Build Your Own LLM · Lesson 2 of 13 (homework file: lesson02_tokens.py)</footer>
+</main>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var CHUNK = / ?[A-Za-z]+| ?[0-9]{1,3}| ?[^\sA-Za-z0-9]+|\s+(?!\S)|\s+/g;
+  var chunks = [], merges = [], last = "";
+  function reset() {
+    chunks = ($("bIn").value.match(CHUNK) || []).map(function (c) { return c.split(""); });
+    merges = [];
+    last = "";
+    draw();
+  }
+  function step() {
+    var counts = new Map(), best = null, bestN = 0;
+    chunks.forEach(function (ids) {
+      for (var i = 0; i < ids.length - 1; i++) {
+        var k = JSON.stringify([ids[i], ids[i + 1]]);
+        counts.set(k, (counts.get(k) || 0) + 1);
+      }
+    });
+    counts.forEach(function (n, k) { if (n > bestN) { bestN = n; best = k; } });
+    if (!best) return false;
+    var pair = JSON.parse(best), glued = pair[0] + pair[1];
+    chunks = chunks.map(function (ids) {
+      var out = [], i = 0;
+      while (i < ids.length) {
+        if (i < ids.length - 1 && ids[i] === pair[0] && ids[i + 1] === pair[1]) { out.push(glued); i += 2; }
+        else { out.push(ids[i]); i += 1; }
+      }
+      return out;
+    });
+    merges.push("'" + pair[0] + "' + '" + pair[1] + "' (" + bestN + "×)");
+    last = glued;
+    return true;
+  }
+  function draw() {
+    var box = $("bToks"), n = 0;
+    box.innerHTML = "";
+    chunks.forEach(function (ids) {
+      ids.forEach(function (t) {
+        var s = document.createElement("span");
+        s.textContent = t.replace(/ /g, "␣");
+        if (t === last) s.className = "new";
+        box.appendChild(s);
+        n++;
+      });
+    });
+    $("bN").textContent = merges.length;
+    $("bCount").textContent = n;
+    $("bLetters").textContent = $("bIn").value.length;
+    $("bMerges").textContent = merges.length ? merges.map(function (m, i) { return (i + 1) + ". " + m; }).join("\n") : "–";
+    $("bMerges").style.whiteSpace = "pre-line";
+  }
+  $("bNext").onclick = function () { if (!step()) last = ""; draw(); };
+  $("bTen").onclick = function () { for (var i = 0; i < 10; i++) if (!step()) break; draw(); };
+  $("bReset").onclick = reset;
+  $("bIn").oninput = reset;
+  reset();
+})();
+</script>
+</body>
+</html>

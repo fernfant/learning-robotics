@@ -1,0 +1,442 @@
+[
+ {
+  "kind": "science",
+  "question": "Water freezes into ice at a temperature of",
+  "options": [
+   "two hundred degrees Celsius",
+   "fifty degrees Celsius",
+   "zero degrees Celsius",
+   "ninety degrees Celsius"
+  ],
+  "answer": 2
+ },
+ {
+  "kind": "science",
+  "question": "The planet closest to the Sun is",
+  "options": [
+   "Neptune",
+   "Saturn",
+   "Uranus",
+   "Mercury"
+  ],
+  "answer": 3
+ },
+ {
+  "kind": "science",
+  "question": "Plants make their own food from sunlight in a process called",
+  "options": [
+   "digestion",
+   "photosynthesis",
+   "evaporation",
+   "erosion"
+  ],
+  "answer": 1
+ },
+ {
+  "kind": "science",
+  "question": "The force that pulls objects towards the Earth is called",
+  "options": [
+   "electricity",
+   "magnetism",
+   "gravity",
+   "friction"
+  ],
+  "answer": 2
+ },
+ {
+  "kind": "science",
+  "question": "The heart pumps blood around the",
+  "options": [
+   "ocean",
+   "body",
+   "moon",
+   "engine"
+  ],
+  "answer": 1
+ },
+ {
+  "kind": "science",
+  "question": "A baby frog is called a",
+  "options": [
+   "cub",
+   "foal",
+   "tadpole",
+   "calf"
+  ],
+  "answer": 2
+ },
+ {
+  "kind": "science",
+  "question": "The Earth goes around the Sun once every",
+  "options": [
+   "hour",
+   "second",
+   "minute",
+   "year"
+  ],
+  "answer": 3
+ },
+ {
+  "kind": "science",
+  "question": "The gas that people need to breathe in to stay alive is",
+  "options": [
+   "chlorine",
+   "oxygen",
+   "neon",
+   "helium"
+  ],
+  "answer": 1
+ },
+ {
+  "kind": "science",
+  "question": "Bees collect nectar from",
+  "options": [
+   "rocks",
+   "clouds",
+   "flowers",
+   "metal"
+  ],
+  "answer": 2
+ },
+ {
+  "kind": "science",
+  "question": "The largest ocean on Earth is the",
+  "options": [
+   "Arctic Ocean",
+   "Southern Ocean",
+   "Indian Ocean",
+   "Pacific Ocean"
+  ],
+  "answer": 3
+ },
+ {
+  "kind": "science",
+  "question": "Ice melts and turns into",
+  "options": [
+   "glass",
+   "water",
+   "sand",
+   "iron"
+  ],
+  "answer": 1
+ },
+ {
+  "kind": "science",
+  "question": "Humans have two lungs, which are used for",
+  "options": [
+   "seeing",
+   "hearing",
+   "walking",
+   "breathing"
+  ],
+  "answer": 3
+ },
+ {
+  "kind": "science",
+  "question": "The Moon goes around the",
+  "options": [
+   "Jupiter",
+   "Mars",
+   "Earth",
+   "Sun only"
+  ],
+  "answer": 2
+ },
+ {
+  "kind": "science",
+  "question": "A spider has eight",
+  "options": [
+   "wings",
+   "wheels",
+   "legs",
+   "eyes on its tail"
+  ],
+  "answer": 2
+ },
+ {
+  "kind": "science",
+  "question": "Sound travels to our ears as",
+  "options": [
+   "rocks",
+   "paper",
+   "coins",
+   "waves"
+  ],
+  "answer": 3
+ },
+ {
+  "kind": "science",
+  "question": "Whales are not fish. They are",
+  "options": [
+   "mammals",
+   "insects",
+   "reptiles",
+   "plants"
+  ],
+  "answer": 0
+ },
+ {
+  "kind": "science",
+  "question": "Magnets attract objects made of",
+  "options": [
+   "iron",
+   "glass",
+   "wood",
+   "plastic"
+  ],
+  "answer": 0
+ },
+ {
+  "kind": "science",
+  "question": "The hottest planet in the Solar System is",
+  "options": [
+   "Uranus",
+   "Venus",
+   "Pluto",
+   "Neptune"
+  ],
+  "answer": 1
+ },
+ {
+  "kind": "science",
+  "question": "Most of the Earth's surface is covered by",
+  "options": [
+   "forest fires",
+   "water",
+   "ice cream",
+   "sand"
+  ],
+  "answer": 1
+ },
+ {
+  "kind": "science",
+  "question": "When water is heated to one hundred degrees Celsius, it",
+  "options": [
+   "shrinks",
+   "freezes",
+   "glows",
+   "boils"
+  ],
+  "answer": 3
+ },
+ {
+  "kind": "everyday",
+  "question": "She was thirsty, so she poured herself a glass of",
+  "options": [
+   "water",
+   "paint",
+   "sand",
+   "nails"
+  ],
+  "answer": 0
+ },
+ {
+  "kind": "everyday",
+  "question": "It started to rain, so he opened his",
+  "options": [
+   "fridge",
+   "umbrella",
+   "sandwich",
+   "homework"
+  ],
+  "answer": 1
+ },
+ {
+  "kind": "everyday",
+  "question": "The baby was tired, so she went to",
+  "options": [
+   "the bank",
+   "work",
+   "school",
+   "sleep"
+  ],
+  "answer": 3
+ },
+ {
+  "kind": "everyday",
+  "question": "He brushed his teeth with a",
+  "options": [
+   "spoon",
+   "toothbrush",
+   "pencil",
+   "hammer"
+  ],
+  "answer": 1
+ },
+ {
+  "kind": "everyday",
+  "question": "The phone battery was empty, so she plugged in the",
+  "options": [
+   "cat",
+   "charger",
+   "kettle",
+   "window"
+  ],
+  "answer": 1
+ },
+ {
+  "kind": "everyday",
+  "question": "They were cold, so they put on their",
+  "options": [
+   "shoes on their hands",
+   "sunglasses",
+   "swimsuits",
+   "coats"
+  ],
+  "answer": 3
+ },
+ {
+  "kind": "everyday",
+  "question": "To unlock the door, he used a",
+  "options": [
+   "key",
+   "banana",
+   "cloud",
+   "pillow"
+  ],
+  "answer": 0
+ },
+ {
+  "kind": "everyday",
+  "question": "The dog wagged its",
+  "options": [
+   "tail",
+   "wheels",
+   "roof",
+   "pages"
+  ],
+  "answer": 0
+ },
+ {
+  "kind": "everyday",
+  "question": "After dinner, they washed the",
+  "options": [
+   "moon",
+   "clouds",
+   "road",
+   "dishes"
+  ],
+  "answer": 3
+ },
+ {
+  "kind": "everyday",
+  "question": "The teacher wrote the answer on the",
+  "options": [
+   "ceiling",
+   "board",
+   "dog",
+   "soup"
+  ],
+  "answer": 1
+ },
+ {
+  "kind": "everyday",
+  "question": "It was dark, so she turned on the",
+  "options": [
+   "tap",
+   "oven",
+   "music",
+   "light"
+  ],
+  "answer": 3
+ },
+ {
+  "kind": "everyday",
+  "question": "He was hungry, so he made a",
+  "options": [
+   "sandwich",
+   "chair",
+   "phone call to the moon",
+   "shoe"
+  ],
+  "answer": 0
+ },
+ {
+  "kind": "everyday",
+  "question": "To cross the river, they walked over the",
+  "options": [
+   "sky",
+   "sun",
+   "bridge",
+   "television"
+  ],
+  "answer": 2
+ },
+ {
+  "kind": "everyday",
+  "question": "The ice cream melted because it was very",
+  "options": [
+   "cold",
+   "square",
+   "hot",
+   "loud"
+  ],
+  "answer": 2
+ },
+ {
+  "kind": "everyday",
+  "question": "She wanted to read, so she opened her",
+  "options": [
+   "car",
+   "mouth",
+   "book",
+   "garden"
+  ],
+  "answer": 2
+ },
+ {
+  "kind": "everyday",
+  "question": "The car needed fuel, so they stopped at the",
+  "options": [
+   "library",
+   "zoo",
+   "petrol station",
+   "beach"
+  ],
+  "answer": 2
+ },
+ {
+  "kind": "everyday",
+  "question": "The football team celebrated because they",
+  "options": [
+   "won the match",
+   "fell asleep",
+   "lost their shoes",
+   "ate the ball"
+  ],
+  "answer": 0
+ },
+ {
+  "kind": "everyday",
+  "question": "To send the letter, he put a stamp on the",
+  "options": [
+   "river",
+   "cat",
+   "bread",
+   "envelope"
+  ],
+  "answer": 3
+ },
+ {
+  "kind": "everyday",
+  "question": "The plants were dry, so she",
+  "options": [
+   "watered them",
+   "painted them",
+   "sold the sky",
+   "boiled them"
+  ],
+  "answer": 0
+ },
+ {
+  "kind": "everyday",
+  "question": "He could not see the board clearly, so he put on his",
+  "options": [
+   "glasses",
+   "socks",
+   "hat on backwards",
+   "gloves"
+  ],
+  "answer": 0
+ }
+]

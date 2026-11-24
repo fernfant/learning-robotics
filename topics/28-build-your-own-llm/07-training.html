@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 7 · Training for real</title>
+<link rel="stylesheet" href="../../style.css?v=16">
+<style>
+main p code, main li code, main dd code { overflow-wrap: anywhere; }
+.lr-row label { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; margin-top: 8px; }
+</style>
+</head>
+<body>
+<main>
+<nav class="crumbs"><a href="../../index.html">LLMs &amp; Robotics</a> › <a href="index.html">Build Your Own LLM</a> › Lesson 7 of 13</nav>
+
+<div class="eyebrow"><span class="track llm">LLM</span>Build Your Own LLM · Lesson 7 of 13</div>
+<h1>Training for real</h1>
+<p class="lede">Your GPT has 5.8 million random numbers and a loss of about 8. Today you feed it Simple Wikipedia for 10 minutes, thousands of little nudges, and watch the loss fall to 4. This is the same loop Green Code ran for hours on a rented GPU.</p>
+
+<div class="card note" id="journey"><strong>Lesson 7 of 13.</strong> So far your model: ✓ guesses the next letter by counting ✓ has your own tokenizer ✓ has four kinds of text ready ✓ learns by gradient descent ✓ looks back with attention ✓ is a whole GPT, untrained. <strong>Today</strong> it reads millions of tokens and learns. Next: <a href="08-talk.html">Lesson 8 · Make it talk</a>.</div>
+
+<div class="facts">
+  <div><b>Time</b>1½ hours plus 10 minutes of training</div>
+  <div><b>You'll need</b>Your venv, finished lessons 3 and 6, a plugged-in computer</div>
+  <div><b>New words</b>batch, optimiser, learning rate, warm-up, validation, overfitting</div>
+  <div><b>Homework file</b><code>lesson07_train.py</code></div>
+</div>
+
+<section class="kid" id="start">
+<h2>Start here</h2>
+<p class="big">Training is one small loop repeated thousands of times: guess the next token, measure how wrong, nudge every number a little to be less wrong.</p>
+<p>It's like learning to throw darts. Throw a handful, see how far off they landed, adjust your arm a little, throw again. At first you make big changes; near the end only tiny ones. And to know if you've really improved, you test yourself on a board you never practised on.</p>
+<dl>
+<dt>Batch</dt><dd>A handful of random windows of text the model practises on in one step. Ours: 32 windows of 256 tokens.</dd>
+<dt>Optimiser</dt><dd>The rule that nudges the numbers. Ours is AdamW.</dd>
+<dt>Learning rate</dt><dd>How big each nudge is.</dd>
+<dt>Warm-up</dt><dd>Starting with tiny nudges and growing them, so early random steps don't break things.</dd>
+<dt>Validation loss</dt><dd>The loss on text the model never trains on: the honest score.</dd>
+<dt>Overfitting</dt><dd>Getting better at the practice text but not at new text. Memorising instead of learning.</dd>
+</dl>
+</section>
+
+<h2 id="idea">1. The idea</h2>
+<div class="box idea"><span class="tag">💡 The idea: one training step</span>
+<pre><code>1. BATCH     pick 32 random windows of 256 tokens         x
+             the same windows moved on by one token       y  ("what came next?")
+2. FORWARD   model(x, y) → scores and a loss               (Lesson 6)
+3. BACKWARD  loss.backward(): for every one of the 5.8 million numbers,
+             which way makes the loss smaller?
+4. STEP      AdamW nudges every number that way, by the learning rate</code></pre>
+<p>One window gives 256 practice questions at once, because every position guesses its next token (the causal mask from Lesson 5 stops it cheating). So one step is 32 × 256 = 8,192 guesses.</p>
+<pre><code>text:    The  moon  is   a    round  rock
+x:       The  moon  is   a    round
+y:       moon is    a    round rock</code></pre>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: AdamW, a smarter nudge</span>
+<p>In Lesson 4 you nudged every number by the same rule: learning rate × gradient. AdamW is cleverer. It remembers the recent direction of each number's gradient (like momentum on a bike), and gives numbers with jumpy gradients smaller steps. The "W" (weight decay, 0.1 here) gently pulls every number towards zero, so none grows huge without a good reason. Before each step the code also clips the gradient: if it's unusually big, it's shrunk, so one weird batch can't wreck the model.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: warm up, then cool down</span>
+<p>At the start the numbers are random, so the gradients point in silly directions. Big nudges then can push the model somewhere it never recovers from. So the learning rate <strong>warms up</strong> in a straight line over the first 100 steps, from 0.00001 to 0.001. Then it <strong>cools down</strong> along a cosine curve to 0.0001 at the very end, so the last steps are gentle polishing. Real values from your <code>lr_at</code> for a 1,000-step run:</p>
+<div class="table-wrap"><table>
+<tr><th>step</th><td>0</td><td>49</td><td>99</td><td>550</td><td>1,000</td></tr>
+<tr><th>learning rate</th><td>0.00001</td><td>0.0005</td><td>0.001</td><td>0.00055</td><td>0.0001</td></tr>
+</table></div>
+<p>Halfway through the cool-down (step 550) it's exactly halfway between 0.001 and 0.0001. The training code turns your minutes into a number of steps first (it times 20 steps), so the cool-down always finishes right on time.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: the real 10-minute run</span>
+<p>This is a real run of <code>python lesson07_train.py simple 10</code> on an M4 MacBook (a few lines trimmed from the middle):</p>
+<pre><code>model: 5.8 million numbers · data: simple · device: mps
+about 263 ms a step, so 2280 steps in 10 minutes
+step   228/2280  train loss 5.097  val loss 5.282  (59 s, 31,458 tokens/s)
+step   456/2280  train loss 4.479  val loss 4.760  (125 s, 29,769 tokens/s)
+step   912/2280  train loss 3.841  val loss 4.331  (251 s, 29,737 tokens/s)
+step  1368/2280  train loss 3.341  val loss 4.137  (388 s, 28,849 tokens/s)
+step  1824/2280  train loss 3.221  val loss 4.042  (552 s, 27,075 tokens/s)
+step  2280/2280  train loss 3.308  val loss 3.997  (745 s, 25,077 tokens/s)
+saved runs/simple.pt</code></pre>
+<svg class="diagram" style="max-width:420px" viewBox="0 0 340 210" role="img" aria-label="Train loss and validation loss over 2,280 steps. Both fall fast at first. By the end train loss is about 3.3 and validation loss about 4.0, and the gap has widened.">
+  <g style="stroke:var(--line)"><line x1="40" y1="50" x2="330" y2="50"/><line x1="40" y1="110" x2="330" y2="110"/><line x1="40" y1="170" x2="330" y2="170"/></g>
+  <g style="font:13px sans-serif;fill:var(--muted)"><text x="34" y="54" text-anchor="end">5</text><text x="34" y="114" text-anchor="end">4</text><text x="34" y="174" text-anchor="end">3</text><text x="40" y="190">step 0</text><text x="330" y="190" text-anchor="end">2,280</text><text x="4" y="14">loss</text></g>
+  <polyline points="69.0,33.1 98.0,64.4 156.0,90.1 214.0,101.8 272.0,107.5 330.0,110.2" style="fill:none;stroke:var(--fail);stroke-width:3"/>
+  <polyline points="69.0,44.2 98.0,81.3 156.0,119.5 214.0,149.5 272.0,156.7 330.0,151.5" style="fill:none;stroke:var(--ok);stroke-width:3"/>
+  <text x="326" y="100" text-anchor="end" style="font:700 13px sans-serif;fill:var(--fail)">val 4.00</text>
+  <text x="326" y="142" text-anchor="end" style="font:700 13px sans-serif;fill:var(--ok)">train 3.31</text>
+  <text x="170" y="206" text-anchor="middle" style="font:13px sans-serif;fill:var(--muted)">the gap between the lines grows: memorising begins</text>
+</svg>
+<p><strong>Read it like a scientist.</strong> The loss falls fast at first (from about 8 to about 5 by step 228), then slowly. Training loss is measured on one batch, so it wobbles (3.22 then 3.31). The run planned 600 seconds but took 745: the 10 loss checks take time too, and the speed dropped from 31,000 to 25,000 tokens a second as it went (probably the laptop warming up).</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: practice text and test text (overfitting)</span>
+<p>Lesson 3 kept the last 10% of each text set aside as <em>validation</em> text. The model never trains on it. At the end: train loss 3.31, validation loss 4.00. The model is better at text it has seen than at new text: it has started <strong>memorising</strong>.</p>
+<p>Why? Simple Wikipedia gave us 1,707,657 tokens, so about 1.54 million to train on. 2,280 steps × 8,192 tokens = 18.7 million tokens read, so every training token was seen about 12 times. Read the same book 12 times and you start remembering the exact sentences. More text, not more reading, is the cure. That's why Green Code needed so much data: 5 billion tokens per model, about 270 times what our run read.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: your laptop versus the video's GPU</span>
+<div class="table-wrap"><table>
+<tr><th></th><th>Our run</th><th>Green Code's models</th></tr>
+<tr><td>Numbers in the model</td><td>5.8 million</td><td>about 230 million</td></tr>
+<tr><td>Tokens read</td><td>18.7 million</td><td>5 billion each (15 billion for the "everything" model)</td></tr>
+<tr><td>Speed</td><td>25,000–31,000 tokens/s (M4)</td><td>very roughly 130,000+ tokens/s (A100)</td></tr>
+<tr><td>Time and cost</td><td>about 12 minutes, free</td><td>hours on a rented GPU, about $27–31 each</td></tr>
+</table></div>
+<p>The speed is our estimate. In the video's transcript it comes out as "130 tokens a second", which can't be right: 5 billion tokens in about 8 hours needs roughly 170,000 a second. So it's most likely about 130 thousand, give or take. Either way, his GPU pushes roughly 4–7 times as many tokens a second as your laptop, through a model about 40 times bigger. That's the difference between a laptop chip and a data-centre one.</p>
+</div>
+
+<h2 id="play">2. Play with it</h2>
+<div class="box play"><span class="tag">🎮 Play: shape the learning rate</span>
+<p class="legend">The same formula as <code>lr_at</code> (top speed 0.001, cooling to a tenth of that). Change the warm-up and the total steps; move the marker to read off one step. It starts at our real run: 100 warm-up steps, 2,280 in total.</p>
+<div class="demo">
+<canvas id="lrC" aria-label="Learning rate over the training steps"></canvas>
+<div class="lr-row"><label for="lrW">Warm-up steps <span id="lrWv"></span></label><input type="range" id="lrW" min="0" max="500" step="10" value="100"></div>
+<div class="lr-row"><label for="lrT">Total steps <span id="lrTv"></span></label><input type="range" id="lrT" min="100" max="3000" step="20" value="2280"></div>
+<div class="lr-row"><label for="lrS">Marker at step <span id="lrSv"></span></label><input type="range" id="lrS" min="0" max="2280" step="1" value="550"></div>
+</div>
+<p id="lrOut" class="legend"></p>
+</div>
+<p><strong>Try this.</strong> Set warm-up to 0: the very first step goes at full speed with random numbers, the risky start warm-up avoids. Set warm-up to 500 and total to 600: almost the whole run is warm-up and there's no time to cool down. The real code uses 100 warm-up steps, or a tenth of the run if that's smaller.</p>
+
+<h2 id="homework">3. Build it</h2>
+<div class="box build"><span class="tag">🛠 Build</span>
+<p>Open <code>project/homework/lesson07_train.py</code>. The training loop (<code>train</code>), the validation check (<code>estimate_loss</code>), data loading and model saving are written for you. You write two functions the loop depends on: <code>get_batch</code> and <code>lr_at</code>.</p>
+</div>
+
+<ol class="steps">
+<li><p><strong><code>get_batch(data, block, batch, gen=None)</code></strong>: pick <code>batch</code> random starting points. For each, the input is <code>block</code> tokens from there, and the target is the same stretch moved on by one. Stack them into two tensors of shape <code>(batch, block)</code>. Starting points must leave room for the target's last token, so they go up to <code>len(data) - block - 1</code>.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "import torch; from lesson07_train import *; x, y = get_batch(torch.arange(100), 8, 2, torch.Generator().manual_seed(0)); print(x); print(y)"</code></pre>
+<pre><code>tensor([[81, 82, 83, 84, 85, 86, 87, 88],
+        [80, 81, 82, 83, 84, 85, 86, 87]])
+tensor([[82, 83, 84, 85, 86, 87, 88, 89],
+        [81, 82, 83, 84, 85, 86, 87, 88]])</code></pre>
+<p>The "text" here is just 0, 1, 2 … 99, so you can see every target is its input plus one. Different starting numbers mean you didn't use <code>generator=gen</code> in <code>torch.randint</code>. If <code>y</code> equals <code>x</code>, you forgot the <code>+ 1</code>s.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> <code>torch.randint(n, (batch,), generator=gen)</code> gives <code>batch</code> random whole numbers below <code>n</code>. <code>torch.stack</code> piles a list of equal-length tensors into one.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>starts = torch.randint(len(data) - block - ____, (batch,), generator=gen)
+x = torch.stack([data[i:i + block] for i in starts])
+y = torch.stack([data[i + ____:i + block + ____] for i in starts])
+return x, y</code></pre></details></li>
+
+<li><p><strong><code>lr_at(step, total, max_lr=1e-3, warmup=100, min_ratio=0.1)</code></strong>: the curve from the demo. During warm-up, a straight line up: <code>max_lr * (step + 1) / warmup</code>. After it, how far through the cool-down we are (<code>progress</code>, from 0 to 1, never more), then the cosine formula from the docstring.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "from lesson07_train import *; print([f'{lr_at(s, 1000):.6f}' for s in (0, 49, 99, 550, 1000)])"</code></pre>
+<pre><code>['0.000010', '0.000500', '0.001000', '0.000550', '0.000100']</code></pre>
+<p>If step 0 gives <code>0.000000</code>, you forgot the <code>+ 1</code>. If step 1000 gives <code>0.000000</code>, you cooled to zero instead of <code>min_lr = max_lr * min_ratio</code>. If step 550 gives <code>0.001000</code>, your <code>progress</code> is stuck at 0: check you subtract <code>warmup</code> from both.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> An <code>if step &lt; warmup:</code> with an early <code>return</code>, then three lines for the cool-down. <code>math.cos(math.pi * progress)</code> goes from 1 to −1 as progress goes from 0 to 1.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>if step &lt; warmup:
+    return max_lr * (step + 1) / ____
+min_lr = max_lr * ____
+progress = min(1.0, (step - warmup) / max(1, total - ____))
+return min_lr + 0.5 * (max_lr - min_lr) * (1 + math.cos(math.pi * ____))</code></pre></details></li>
+</ol>
+
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: the whole lesson</span>
+<p>From the <code>project</code> folder, <code>python check.py 7</code>:</p>
+<pre><code>Lesson 7 (lesson07_train.py, homework/)
+  ✓ get_batch
+  ✓ lr_at
+
+2 of 2 checks passed</code></pre>
+<p>Now the big one. Plug in the charger, then from <code>homework</code>:</p>
+<pre><code>python lesson07_train.py simple 10</code></pre>
+<p>It prints lines like the real run in section 1 and saves <code>runs/simple.pt</code>; you'll need that file in Lesson 8. Your numbers will differ: the speed depends on your computer, and a slower one does fewer steps in 10 minutes and ends with a higher loss. On an M4 Mac the validation loss ends near 4.0. If you have a <code>cuda</code> or <code>mps</code> device it should say so on the first line; on <code>cpu</code> it works but expect a higher final loss.</p>
+<p>Other runs to try later (each saves its own file in <code>runs/</code>): <code>python lesson07_train.py youtube 5</code> trains on YouTube transcripts for 5 minutes, and <code>python lesson07_train.py all 15</code> mixes all four text sets for 15 minutes.</p>
+</div>
+
+<h2 id="challenge">4. Real-world challenge</h2>
+<div class="box world"><span class="tag">🌍 Real-world challenge: learning-rate darts</span>
+<ol>
+<li>Throw 10 paper balls at a bin from a few metres. After each throw, change your aim. Round one: change it a <em>lot</em> every time. Round two: tiny changes every time. Round three: big changes for the first 3, then smaller and smaller. Count hits. Round one is a learning rate that's too big, round two one that's too small, round three a cool-down.</li>
+<li>Predict first: if you trained for 2 minutes instead of 10, would the final validation loss be above or below 4.0? Why? To see a short run, try <code>python lesson07_train.py youtube 2</code>. (Don't re-run <code>simple</code> for 2 minutes: it would overwrite <code>runs/simple.pt</code>, which Lesson 8 uses.)</li>
+<li>Predict: if you trained for 60 minutes on the same 1.5 million tokens, what would happen to the gap between train and validation loss?</li>
+</ol>
+</div>
+
+<h2 id="check">5. Check yourself</h2>
+<details><summary>Why is the target the input moved on by one token?</summary><p>Because the job is "guess what comes next". At every position, the right answer is the token after it.</p></details>
+<details><summary>Why warm up the learning rate?</summary><p>At the start the numbers are random, so the gradients point in poor directions. Big steps then can throw the model somewhere bad. Small steps first, until it settles.</p></details>
+<details><summary>Why measure loss on validation text?</summary><p>Training text can be memorised. Validation text is never trained on, so its loss shows whether the model learned something that works on new text.</p></details>
+<details><summary>At the end, train loss was 3.31 and val loss 4.00. What does that tell you?</summary><p>The model is doing better on text it's seen many times (about 12 times each) than on new text: it has started to memorise. More different text would help more than more training.</p></details>
+<details><summary>About how many tokens did the 10-minute run read?</summary><p>2,280 steps × 32 windows × 256 tokens = 18.7 million tokens.</p></details>
+
+<h2 id="deeper">6. Want to know more?</h2>
+<details><summary>How the real thing differs</summary>
+<p>Big training runs use the same four steps. The differences are scale and tricks for scale: batches of hundreds of thousands to millions of tokens, numbers stored in 16-bit form (bfloat16) to go faster, many GPUs working in step, and checkpoints saved regularly in case something crashes. A well-known rule of thumb from DeepMind's Chinchilla paper says a model wants about 20 training tokens per number. For a 230-million-number model that's about 4.6 billion tokens, close to the 5 billion Green Code used. For our 5.8 million numbers it's about 117 million tokens, and we have 1.5 million. That's why ours starts memorising.</p></details>
+<details><summary>Links</summary>
+<ul>
+<li>Robo-Helper: <a href="../18-robot-brain/03-learning-from-data.html">learning from data</a>, <a href="../18-robot-brain/16-speed.html">how fast is the brain?</a>, <a href="../18-robot-brain/17-faster.html">making it faster</a>.</li>
+<li><a href="../06-30u30/25-scaling-laws.html">30u30 Day 25: Scaling laws</a>: how loss falls as models and data grow. <a href="../20-from-scratch/index.html">From scratch</a>. <a href="../21-robot-math.html#transformers">Robot maths: Transformers</a>.</li>
+<li>The video: <a href="https://www.youtube.com/watch?v=1APea4j471c">I Trained an LLM on 1.1M YouTube Videos</a>. <a href="https://www.youtube.com/@AndrejKarpathy">Karpathy's videos</a> train GPT-2 with this loop. <a href="https://sebastianraschka.com/llms-from-scratch">Raschka's book</a>, chapter 5. <a href="https://cs336.stanford.edu/">Stanford CS336</a> covers AdamW, learning-rate schedules and scaling laws.</li>
+</ul></details>
+
+<nav class="pager">
+  <a href="06-gpt.html"><small>Previous</small>Lesson 6 · The Transformer: a whole GPT</a>
+  <a class="next" href="08-talk.html"><small>Next</small>Lesson 8 · Make it talk</a>
+</nav>
+<footer>Build Your Own LLM · Lesson 7 of 13 (homework file: lesson07_train.py)</footer>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  // same as lr_at in lesson07_train.py
+  function lrAt(step, total, maxLr = 1e-3, warmup = 100, minRatio = 0.1) {
+    if (step < warmup) return maxLr * (step + 1) / warmup;
+    const minLr = maxLr * minRatio, p = Math.min(1, (step - warmup) / Math.max(1, total - warmup));
+    return minLr + 0.5 * (maxLr - minLr) * (1 + Math.cos(Math.PI * p));
+  }
+
+  function draw() {
+    const cv = $('lrC'), w = +$('lrW').value, t = +$('lrT').value;
+    const s = $('lrS');
+    s.max = t;
+    if (+s.value > t) s.value = t;
+    const at = +s.value, dpr = window.devicePixelRatio || 1;
+    const W = cv.clientWidth, H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    const x0 = 44, x1 = W - 10, y0 = H - 24, y1 = 12;
+    const X = st => x0 + st / t * (x1 - x0), Y = lr => y0 - lr / 1e-3 * (y0 - y1);
+    g.font = '12px sans-serif'; g.fillStyle = css('--muted'); g.strokeStyle = css('--line'); g.lineWidth = 1;
+    [0, 0.0005, 0.001].forEach(v => {
+      g.beginPath(); g.moveTo(x0, Y(v)); g.lineTo(x1, Y(v)); g.stroke();
+      g.textAlign = 'right'; g.fillText(v ? v.toString() : '0', x0 - 4, Y(v) + 4);
+    });
+    g.textAlign = 'left'; g.fillText('step 0', x0, H - 6);
+    g.textAlign = 'right'; g.fillText(String(t), x1, H - 6);
+    g.strokeStyle = css('--accent'); g.lineWidth = 3; g.beginPath();
+    for (let st = 0; st <= t; st += Math.max(1, Math.floor(t / 400))) {
+      const px = X(st), py = Y(lrAt(st, t, 1e-3, w));
+      st ? g.lineTo(px, py) : g.moveTo(px, py);
+    }
+    g.lineTo(X(t), Y(lrAt(t, t, 1e-3, w)));
+    g.stroke();
+    const v = lrAt(at, t, 1e-3, w);
+    g.fillStyle = css('--play'); g.beginPath(); g.arc(X(at), Y(v), 6, 0, 7); g.fill();
+    $('lrWv').textContent = w; $('lrTv').textContent = t; $('lrSv').textContent = at;
+    const phase = at < w ? 'warming up' : at >= t ? 'finished cooling down' : 'cooling down';
+    $('lrOut').textContent = `At step ${at} the learning rate is ${v.toFixed(6)} (${phase}).`;
+  }
+  ['lrW', 'lrT', 'lrS'].forEach(id => $(id).addEventListener('input', draw));
+  addEventListener('resize', draw);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+  draw();
+})();
+</script>
+</body>
+</html>

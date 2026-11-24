@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 5 · Attention</title>
+<link rel="stylesheet" href="../../style.css?v=16">
+<style>
+main p code, main li code, main dd code { overflow-wrap: anywhere; }
+.at-words { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.at-words button.on { border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+.at-row { display: grid; grid-template-columns: 3.2em 1fr 3.4em; gap: 4px 10px; align-items: center; margin: 6px 0; }
+.at-row .bar { grid-column: 2 / 4; height: 12px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.at-row .bar i { display: block; height: 100%; background: var(--play); }
+.at-row.off { color: var(--muted); }
+.at-row b { font-variant-numeric: tabular-nums; text-align: right; }
+</style>
+</head>
+<body>
+<main>
+<nav class="crumbs"><a href="../../index.html">LLMs &amp; Robotics</a> › <a href="index.html">Build Your Own LLM</a> › Lesson 5 of 13</nav>
+
+<div class="eyebrow"><span class="track llm">LLM</span>Build Your Own LLM · Lesson 5 of 13</div>
+<h1>Attention: words looking back</h1>
+<p class="lede">Last lesson's model guessed the next token from just one token. Today every token gets to look back at all the tokens before it and pick out the ones that matter. This one idea is the "T" in GPT, and you write it in seven lines of Python.</p>
+
+<div class="card note" id="journey"><strong>Lesson 5 of 13.</strong> So far your model: ✓ guesses the next letter by counting ✓ cuts text into tokens with your own tokenizer ✓ has four kinds of text ready to read ✓ learns next-token odds by gradient descent (but only sees one token). <strong>Today</strong> it learns to look back at every earlier token. Next: <a href="06-gpt.html">Lesson 6 · The Transformer: a whole GPT</a>.</div>
+
+<div class="facts">
+  <div><b>Time</b>1½–2 hours</div>
+  <div><b>You'll need</b>Your venv and finished lessons 0–4</div>
+  <div><b>New words</b>query, key, value, causal mask, head</div>
+  <div><b>Homework file</b><code>lesson05_attention.py</code></div>
+</div>
+
+<section class="kid" id="start">
+<h2>Start here</h2>
+<p class="big">Attention lets every word ask the earlier words a question, listen most to the ones with a good answer, and never peek at the words still to come.</p>
+<p>Picture a quiz in class. You put your hand up with a question in mind ("who knows about animals?"). Everyone who has already spoken wears a badge saying what they know about. You listen most to the people whose badge matches your question, and they tell you what they know. Your question is the <strong>query</strong>, their badges are the <strong>keys</strong>, and what they tell you is the <strong>value</strong>. One rule: you can't ask people who haven't spoken yet. That would be reading the answer sheet.</p>
+<dl>
+<dt>Query (q)</dt><dd>A list of numbers for "what am I looking for?"</dd>
+<dt>Key (k)</dt><dd>A list of numbers for "what do I contain?"</dd>
+<dt>Value (v)</dt><dd>What a token passes on if someone listens to it.</dd>
+<dt>Dot product</dt><dd>Multiply two lists pair by pair and add up. Big when they point the same way.</dd>
+<dt>Causal mask</dt><dd>A table of yes/no that stops a token looking at later tokens.</dd>
+<dt>Head</dt><dd>One complete attention. A model runs several side by side, each looking for something different.</dd>
+</dl>
+</section>
+
+<h2 id="idea">1. The idea</h2>
+<div class="box idea"><span class="tag">💡 The idea: one token is not enough</span>
+<p>Your Lesson 4 model (the bigram) sees only the last token. Give it "the cat sat on the" and all it knows is "the". After "the" almost any noun can come, so it guesses blindly. A human looks back: "cat… sat on… the ___": probably <em>mat</em>, <em>floor</em> or <em>sofa</em>. Attention is how the model looks back.</p>
+<pre><code>bigram sees:      .   .   .   .  the  → ???
+attention sees:  the cat sat  on the  → mat?</code></pre>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: scores from queries and keys</span>
+<p>Every token makes three lists of numbers from itself: a query, a key and a value. To decide how much token A listens to token B, take A's query and B's key and do a dot product. Made-up numbers with lists of size 2:</p>
+<pre><code>query of "mat"  = (1, 2)
+key of "cat"    = (2, 1)    1×2 + 2×1 = 4
+key of "the"    = (0, 1)    1×0 + 2×1 = 2
+
+divide by √2 (the size of the lists, square-rooted):   4 → 2.83     2 → 1.41
+softmax (scores into shares that add to 1):            cat 0.80     the 0.20</code></pre>
+<p>Dividing by the square root of the size stops the scores getting huge when the lists are long (ours are 64 numbers per head). Huge scores would make softmax give one token everything and the rest nothing. Then the output for "mat" is <strong>0.80 × cat's value + 0.20 × the's value</strong>: a mix, weighted by how well they matched.</p>
+<p>Nobody writes the queries and keys by hand. They are made by small layers whose numbers start random. Training (Lesson 7) tunes them until the matches are useful.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: no peeking (the causal mask)</span>
+<p>When the model trains, it guesses the next token at every position at once. If position 3 could look at position 4, it would just copy the answer and learn nothing. So we use a table of 1s (may look) and 0s (may not). This is the real output of your finished <code>lesson05_attention.py</code>:</p>
+<pre><code>1) THE CAUSAL MASK for 6 words (1 = may look):
+    the [1, 0, 0, 0, 0, 0]
+    cat [1, 1, 0, 0, 0, 0]
+    sat [1, 1, 1, 0, 0, 0]
+     on [1, 1, 1, 1, 0, 0]
+    the [1, 1, 1, 1, 1, 0]
+    mat [1, 1, 1, 1, 1, 1]</code></pre>
+<p>A triangle. Row "sat" may look at "the", "cat" and itself. Before softmax, every 0 spot gets a score of minus infinity, and softmax turns that into a weight of exactly 0.</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: the weights table</span>
+<p>Here is the same file's second output: real weights, with random vectors standing in for the words (nothing is trained yet):</p>
+<pre><code>2) ATTENTION WEIGHTS (random vectors; each row adds to 1; nothing looks ahead):
+    the 1.00 0.00 0.00 0.00 0.00 0.00
+    cat 0.27 0.73 0.00 0.00 0.00 0.00
+    sat 0.01 0.01 0.98 0.00 0.00 0.00
+     on 0.17 0.23 0.01 0.58 0.00 0.00
+    the 0.15 0.17 0.24 0.19 0.25 0.00
+    mat 0.10 0.02 0.00 0.06 0.01 0.80</code></pre>
+<p>Three things to spot. Every row adds up to 1. Everything above the diagonal is 0.00 (the mask works). The first "the" gives itself 1.00, because it has nobody else to look at. The pattern itself means nothing yet: these are random numbers, so each word mostly matches itself. After training, the patterns become useful, like "mat" looking hard at "sat" and "on".</p>
+</div>
+
+<div class="box idea"><span class="tag">💡 The idea: several heads, and a fast version</span>
+<p><code>MultiHeadAttention</code> is written for you. Our model's tokens are 256 numbers long, split into 4 heads of 64. Each head does its own attention, so one can track "which noun is this about?" while another tracks "what was the last verb?". Their outputs are glued back together and mixed.</p>
+<p>It has a switch, <code>fast=True</code>, that calls PyTorch's built-in <code>scaled_dot_product_attention</code>. Same maths, but fused into one step that never stores the whole weights table, like FlashAttention. That table is big: with our 256-token window it's 256 × 256 = 65,536 weights per head, and with GPT-2's 1,024 it's 1,048,576.</p>
+<p><strong>In the video:</strong> Green Code spent two weeks writing his own FlashAttention in Triton (a language for GPU programs). It used the same memory as PyTorch's version but was still slower. Your file's last line checks your slow, clear version against PyTorch's fast one.</p>
+</div>
+
+<h2 id="play">2. Play with it</h2>
+<div class="box play"><span class="tag">🎮 Play: who may this word look at?</span>
+<p class="legend">Click a word. Each slider is a made-up match score (query · key) between that word and an earlier word. Softmax turns the scores into the weights shown by the bars. Later words are masked out.</p>
+<div class="at-words" id="atWords"></div>
+<div class="demo" id="atRows"></div>
+<p id="atSum" class="legend"></p>
+</div>
+<p><strong>Try this.</strong> Click "mat" and push "on" to 3 and everything else to −3: almost all the weight goes to "on". Now set every slider to the same number: the weights are all equal (1 ÷ 6 ≈ 0.17 each). Only the <em>differences</em> between scores matter. Click the first "the": it can only look at itself.</p>
+
+<h2 id="homework">3. Build it</h2>
+<div class="box build"><span class="tag">🛠 Build</span>
+<p>Open <code>project/homework/lesson05_attention.py</code>. <code>MultiHeadAttention</code> (the many-heads wrapper) is written for you. You write two functions: <code>causal_mask</code> and <code>attention</code>. Run the checkpoints from the <code>homework</code> folder with your venv switched on.</p>
+</div>
+
+<ol class="steps">
+<li><p><strong><code>causal_mask(t, device=None)</code></strong>: a <code>t × t</code> table of <code>True</code>/<code>False</code>. Row <code>i</code>, column <code>j</code> is <code>True</code> when <code>j &lt;= i</code> (looking back or at yourself). PyTorch has a function for "keep the bottom-left triangle": <code>torch.tril</code>.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "from lesson05_attention import *; print(causal_mask(3).int().tolist())"</code></pre>
+<pre><code>[[1, 0, 0], [1, 1, 0], [1, 1, 1]]</code></pre>
+<p>If you see <code>[[1, 1, 1], [0, 1, 1], [0, 0, 1]]</code>, you kept the top triangle (<code>triu</code>): that lets tokens see the future. If you get <code>1.0</code>s, you forgot <code>.bool()</code>.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> Make a <code>t × t</code> tensor of ones, keep its lower triangle, turn it into True/False.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>return torch.____(torch.ones(t, t, device=device)).____()</code></pre></details></li>
+
+<li><p><strong><code>attention(q, k, v, causal=True)</code></strong>: the four steps from the docstring. Scores are <code>q @ k.transpose(-2, -1)</code> divided by <code>math.sqrt(d)</code>, where <code>d</code> is the last size of <code>q</code>. If <code>causal</code>, fill the masked spots with <code>float("-inf")</code>. Softmax along the last dimension. Return <code>weights @ v</code> and the weights.</p>
+<p><strong>New Python:</strong> <code>a @ b</code> is matrix multiplication: every row of <code>a</code> dot every column of <code>b</code>, all at once. <code>k.transpose(-2, -1)</code> flips the last two dimensions so the keys become columns. <code>~mask</code> flips True and False.</p>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>python -c "import torch; from lesson05_attention import *; torch.manual_seed(0); x = torch.randn(4, 8); out, w = attention(x, x, x); print(tuple(out.shape)); print([[round(p, 2) for p in r] for r in w.tolist()])"</code></pre>
+<pre><code>(4, 8)
+[[1.0, 0.0, 0.0, 0.0], [0.27, 0.73, 0.0, 0.0], [0.01, 0.01, 0.98, 0.0], [0.17, 0.23, 0.01, 0.58]]</code></pre>
+<p>If you see <code>nan</code>, you masked with <code>-inf</code> <em>after</em> softmax, or masked every spot (check the <code>~</code>). If the top-right numbers aren't 0.0, the mask isn't applied. If the numbers differ but the zeros are right, check you divided by <code>math.sqrt(d)</code>, not <code>d</code>.</p></div>
+<details class="box stuck"><summary>🆘 Stuck?</summary>
+<p><b>Hint 1.</b> Get <code>t</code> and <code>d</code> from <code>q.shape[-2]</code> and <code>q.shape[-1]</code>. Use your own <code>causal_mask(t, q.device)</code>. <code>scores.masked_fill(where, value)</code> puts <code>value</code> wherever <code>where</code> is True.</p>
+<p><b>Hint 2.</b> Fill in:</p>
+<pre><code>t, d = q.shape[-2], q.shape[-1]
+scores = q @ k.transpose(-2, -1) / math.sqrt(____)
+if causal:
+    scores = scores.masked_fill(~causal_mask(____, q.device), float("-inf"))
+weights = F.softmax(scores, dim=____)
+return weights @ ____, weights</code></pre></details></li>
+</ol>
+
+<div class="box checkpoint"><span class="tag">✅ Checkpoint: the whole lesson</span>
+<p>From the <code>project</code> folder, <code>python check.py 5</code>:</p>
+<pre><code>Lesson 5 (lesson05_attention.py, homework/)
+  ✓ causal_mask
+  ✓ attention
+
+2 of 2 checks passed</code></pre>
+<p>Then from <code>homework</code>, <code>python lesson05_attention.py</code>. It prints the mask and weights tables from section 1, then:</p>
+<pre><code>3) Yours vs PyTorch's built-in: biggest difference 1.2e-07 (tiny = the same)</code></pre>
+<p>Your tiny number may differ a little (it's rounding dust at the 7th decimal place). Anything bigger than about <code>1e-05</code> means something is off: <code>check.py</code> will tell you which part.</p>
+</div>
+
+<h2 id="challenge">4. Real-world challenge</h2>
+<div class="box world"><span class="tag">🌍 Real-world challenge: be the attention head</span>
+<ol>
+<li>Write this on paper, one word per card: <em>The robot dropped the glass because it was slippery.</em></li>
+<li>Point at "it". You have 10 coins. Share them between "it" and the words <em>before</em> it, by how much each helps you know what "it" means. (Most people put lots on "glass" and some on "robot".)</li>
+<li>Now the twist. When the model reaches "it", the word "slippery" hasn't been read yet: the mask hides it. Change the last word to "clumsy" and redo your coins for the word "clumsy". Which earlier word does it now need?</li>
+</ol>
+<p><strong>Predict first:</strong> if all six scores for "mat" were the same, what would each weight be? (Answer: 1 ÷ 6, about 0.17. Try it in the demo.)</p>
+</div>
+
+<h2 id="check">5. Check yourself</h2>
+<details><summary>What are the query, key and value, in one line each?</summary><p>Query: what this token is looking for. Key: what a token offers to be found by. Value: what it hands over when chosen. All three are learned.</p></details>
+<details><summary>Why do we need the causal mask?</summary><p>The model is trained to guess the next token at every position. If a position could see later tokens it would copy the answer and learn nothing useful. When it writes text later, the future doesn't exist yet anyway.</p></details>
+<details><summary>Why divide the scores by √d?</summary><p>With long lists, dot products get big. Big scores make softmax put nearly all the weight on one token, and training gets stuck. Dividing by √d keeps them a sensible size.</p></details>
+<details><summary>In the weights table, why is the first row always 1.00 then zeros?</summary><p>The first token may only look at itself, and weights must add to 1, so it gives itself everything.</p></details>
+<details><summary>What does <code>fast=True</code> change?</summary><p>Not the answer, only the speed and memory: PyTorch's fused version never builds the full table of weights. Your version and PyTorch's differ by about 0.0000001.</p></details>
+
+<h2 id="deeper">6. Want to know more?</h2>
+<details><summary>How the real thing differs</summary>
+<p>GPT-2 small uses the same attention with 12 heads of 64 numbers and a window of 1,024 tokens. In the video, Green Code ended up using PyTorch's fused attention after his own Triton version lost the race. Newer models such as Llama share keys and values between groups of heads ("grouped-query attention") to save memory, and keep earlier keys and values in a <em>KV cache</em> so writing each new token doesn't redo all the old work. In Lesson 9 you'll add RoPE, which tells attention where each token sits by rotating the queries and keys.</p></details>
+<details><summary>Links</summary>
+<ul>
+<li>Robo-Helper: <a href="../18-robot-brain/15b-attention.html">Week 8 stretch · Attention</a> (you've met this idea before, on robot commands), <a href="../18-robot-brain/15-tiny-lm.html">Week 8 · A tiny language model</a>, <a href="../18-robot-brain/08-words-as-numbers.html">words as numbers</a>.</li>
+<li><a href="../26-visual-explainers.html">Visual explainers</a>: the Transformer Explainer and bbycroft's LLM visualisation show attention running; Raschka's attention variants page covers grouped-query attention.</li>
+<li><a href="../06-30u30/13-attention.html">30u30 Day 13: Attention</a> and <a href="../06-30u30/14-annotated-transformer.html">Day 14: The annotated Transformer</a>. Maths: <a href="../21-robot-math.html#transformers">Robot maths: Transformers</a>.</li>
+<li>The video: <a href="https://www.youtube.com/watch?v=1APea4j471c">I Trained an LLM on 1.1M YouTube Videos</a>. Stanford's <a href="https://cs336.stanford.edu/">CS336</a>, one of the courses Green Code learned from, goes all the way to writing fast attention for the GPU. <a href="https://www.youtube.com/@AndrejKarpathy">Karpathy's videos</a> build this same attention line by line. <a href="https://sebastianraschka.com/llms-from-scratch">Raschka's book</a>, chapter 3.</li>
+</ul></details>
+
+<nav class="pager">
+  <a href="04-learning.html"><small>Previous</small>Lesson 4 · Learning instead of counting</a>
+  <a class="next" href="06-gpt.html"><small>Next</small>Lesson 6 · The Transformer: a whole GPT</a>
+</nav>
+<footer>Build Your Own LLM · Lesson 5 of 13 (homework file: lesson05_attention.py)</footer>
+</main>
+<script>
+(() => {
+  const W = ['the', 'cat', 'sat', 'on', 'the', 'mat'];
+  // made-up match scores: S[i][j] = how well word i's query matches word j's key
+  const S = [[0], [0, 1], [0, 1.5, 0], [0, 0.5, 1.5, 0], [0, 0, 0.5, 1.5, 0], [0, 0.5, 1.5, 2, 0.5, 0]];
+  const $ = id => document.getElementById(id);
+  let cur = 5;
+  const soft = a => { const m = Math.max(...a), e = a.map(x => Math.exp(x - m)), t = e.reduce((s, x) => s + x, 0); return e.map(x => x / t); };
+
+  function bars() {
+    const w = soft(S[cur]);
+    w.forEach((p, j) => {
+      $('atB' + j).style.width = (p * 100).toFixed(1) + '%';
+      $('atP' + j).textContent = p.toFixed(2);
+    });
+    const best = w.indexOf(Math.max(...w));
+    $('atSum').textContent = `"${W[cur]}" (word ${cur + 1}) may look at ${cur + 1} word${cur ? 's' : ''}. It listens most to "${W[best]}" (word ${best + 1}). The weights add up to ${w.reduce((s, x) => s + x, 0).toFixed(2)}.`;
+  }
+
+  function build() {
+    $('atWords').innerHTML = W.map((w, i) => `<button data-i="${i}" class="${i === cur ? 'on' : ''}">${i + 1}. ${w}</button>`).join('');
+    $('atRows').innerHTML = W.map((w, j) => j > cur
+      ? `<div class="at-row off"><span>${w}</span><span>masked: the future</span><b>0.00</b></div>`
+      : `<div class="at-row"><span>${w}</span><input type="range" min="-3" max="3" step="0.5" value="${S[cur][j]}" data-j="${j}" aria-label="match score for ${w}"><b id="atP${j}"></b><div class="bar"><i id="atB${j}"></i></div></div>`).join('');
+    bars();
+  }
+
+  $('atWords').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (b) { cur = +b.dataset.i; build(); }
+  });
+  $('atRows').addEventListener('input', e => {
+    if (e.target.dataset.j === undefined) return;
+    S[cur][+e.target.dataset.j] = +e.target.value;
+    bars();
+  });
+  build();
+})();
+</script>
+</body>
+</html>

@@ -2,3 +2,11 @@
 sources/*
 !sources/20-*-readme.md
 .DS_Store
+
+# Local Python env and downloaded training text for Module 28
+.venv-llm/
+topics/28-build-your-own-llm/project/data/
+topics/28-build-your-own-llm/project/runs/
+__pycache__/
+
+topics/28-build-your-own-llm/project/.venv/
