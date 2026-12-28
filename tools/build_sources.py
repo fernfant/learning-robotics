@@ -93,6 +93,9 @@ MODULES = [
     ("28", "https://www.youtube.com/watch?v=1APea4j471c", "Green Code (YouTube)", "22 Nov 2026", "Video, 16 min (transcript read via the user's browser); our own 13-lesson course built on it",
      [("Stanford CS336", "https://cs336.stanford.edu/"), ("Common Pile on Hugging Face", "https://huggingface.co/common-pile"),
       ("Wikipedia dataset (Hugging Face)", "https://huggingface.co/datasets/wikimedia/wikipedia"), ("Raschka, Build an LLM from Scratch", "https://sebastianraschka.com/llms-from-scratch")]),
+    ("29", "https://x.com/EngineeredbyReb/status/2137249397423436183", "The Engineering Gal (@EngineeredbyReb)", "27 Dec 2026", "X post with eight illustrated pages (“Robotics Explained in 8 Pages”)",
+     [("IFR World Robotics 2026 press release", "https://ifr.org/ifr-press-releases/news/five-million-robots-now-operate-in-factories-globally"),
+      ("IEEE Spectrum on Unimate", "https://spectrum.ieee.org/unimation-robot"), ("A* paper (1968)", "https://doi.org/10.1109/TSSC.1968.300136")]),
 ]
 
 e = html.escape

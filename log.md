@@ -375,3 +375,9 @@ Set up the folder structure, schema (CLAUDE.md), shared styles and the index.
 - New chapter topics/28-build-your-own-llm/: hub + 14 lesson pages, Robo-Helper style (idea, play, build with checkpoints and hints, challenge, self-check). project/ with solutions, generated homework (make_starters.py), check.py (36 checks), get_data.py (Common Pile YouTube + Stack Exchange, Wikipedia en + simple, ~5 MB each from Hugging Face), quiz.json (40 questions, ours).
 - Everything measured on an M4 MacBook (PyTorch 2.15, MPS): 5.8M-parameter GPT, 4,096-token BPE; 10-minute run val loss 4.00; data experiment reproduces the video's finding (each model least surprised by its own kind of text; mixed = best all-rounder); modern recipe -0.32 val loss at equal steps but ~50% slower per step; quiz 35–45% (chance 25%).
 - Tools: tools/validate.py added (page checker). Course index: callout under the Robo-Helper button, card, summary row, concept map.
+
+## [2026-12-28] ingest | Robotics in 16 ideas (The Engineering Gal)
+- X post with eight illustrated pages, "Robotics Explained in 8 Pages". Raw post and slides saved locally in sources/29-* (gitignored).
+- New page topics/29-robotics-in-16-ideas.html (Robotics): all 16 ideas mapped to the course (7 built in Robo-Helper, 4 covered elsewhere, 5 new and taught here), draggable two-joint arm (forward/inverse kinematics, singularity), 20-line Python version, no-computer experiments.
+- Fact check: IFR 2025 figures and Unimate 1961 confirmed; 66,000 cobots not confirmed; the caption's "thousands of times a second" contradicts the guide's own 1/30/1,000 rates.
+- Index: card, summary row, concept map (new kinematics/depth/balance row), "big picture" link in the kids' line. Back-link from Module 23.

@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robotics in 16 Ideas</title>
+<link rel="stylesheet" href="../style.css?v=16">
+<style>
+  .loop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+  .loop span { border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; background: var(--card); font-weight: 700; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+  .chips button[aria-pressed="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+  .built { color: var(--ok); font-weight: 700; }
+  .read { color: var(--play); font-weight: 700; }
+  .new { color: var(--idea); font-weight: 700; }
+  #arm { display: block; width: 100%; max-width: 520px; height: auto; margin: 10px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--card); touch-action: none; }
+  .sl { display: grid; grid-template-columns: 9em 1fr 4em; gap: 8px; align-items: center; margin: 6px 0; font-size: .95rem; }
+  .sl input { width: 100%; }
+  @media (max-width: 600px) { .sl { grid-template-columns: 6.5em 1fr 3.2em; } }
+  #armOut { font-weight: 700; margin: 8px 0 2px; }
+</style>
+</head>
+<body>
+<main>
+<nav class="crumbs"><a href="../index.html">← LLMs &amp; Robotics</a> · Module 29</nav>
+
+<div class="eyebrow"><span class="track robo">Robotics</span>Module 29 · The whole field on one page</div>
+<h1>Robotics in 16 ideas: what you've already built, and the five ideas that are new</h1>
+<p class="lede">A short illustrated guide squeezes robotics into 16 ideas. We checked it against this course. Robo-Helper builds seven of them, other modules cover four, and five are new: bodies, joints, reaching, seeing depth and balance. This page teaches those five, with a robot arm you can drag.</p>
+<p class="meta">Source: The Engineering Gal (@EngineeredbyReb), “Robotics Explained in 8 Pages”, X post with eight illustrated pages, 27 Dec 2026 · <a href="https://x.com/EngineeredbyReb/status/2137249397423436183">post</a>. Go and look at the original: the drawings are very clear. The explanations, demo, code and course map here are ours.</p>
+
+<div class="card note"><strong>For Robo-Helper builders (ages 12+):</strong> Read “Start here”, then play with <a href="#arm-demo">the robot arm</a>. It's a good page to read <em>before</em> week 1, to see where you're going, and again after week 12, to see how much you've built. <a href="18-robot-brain/index.html">Back to the course</a>.</div>
+
+<section class="kid" id="start">
+<h2>Start here (no maths needed)</h2>
+<p class="big">A robot is a machine that looks, decides and moves, then looks again, because moving changed things.</p>
+<div class="loop"><span>👀 sense</span>→<span>🧠 think</span>→<span>🦾 act</span>→ and back to 👀</div>
+<h3>Think of it like this</h3>
+<ul>
+<li>A washing machine follows a list: fill, spin, empty. It would do the same with no clothes inside.</li>
+<li>Catching a ball is a loop. You watch, move your hand, watch again, and fix it. Looking only once would make you miss.</li>
+</ul>
+<h3>Why robots care</h3>
+<p>A clever answer that comes too late is no use: the ball has gone past. That's the stopwatch lesson in <a href="18-robot-brain/16-speed.html">week 13</a>.</p>
+<h3>Try it (no computer)</h3>
+<ol>
+<li><b>The spare joint.</b> Put your palm flat on a table and keep it still. Now move your elbow. You can, because your arm has seven ways to move and holding your hand still only uses six.</li>
+<li><b>The robot sandwich.</b> Write exact instructions for making a sandwich. A friend does <em>exactly</em> what they say, and nothing else. Count how often it goes wrong because nobody was allowed to look and fix it.</li>
+<li><b>The one-eye test.</b> Close one eye and try to touch the tips of two pencils together, held at arm's length. Then use both eyes. That's <a href="#depth">idea 9</a>.</li>
+</ol>
+<h3>Words to know</h3>
+<dl>
+<dt>Degree of freedom</dt><dd>One separate way to move. A door has one: it swings.</dd>
+<dt>Kinematics</dt><dd>The geometry of moving parts: how joint angles and hand position go together.</dd>
+<dt>Centre of mass</dt><dd>The balance point of an object, where all its weight seems to act.</dd>
+</dl>
+</section>
+<p class="deeper"><strong>Going deeper:</strong> all 16 ideas with the place you meet each one, the five new ones explained with numbers, an arm to play with, 20 lines of Python, and the facts we checked.</p>
+
+<div class="toc">
+<strong>In this module</strong>
+<ol>
+<li><a href="#summary">Summary: the 16 ideas and where you meet them</a></li>
+<li><a href="#why-robotics">Why this matters for robotics</a></li>
+<li><a href="#new">Deep dive: the five new ideas</a></li>
+<li><a href="#arm-demo">Try it: reach with a robot arm (interactive)</a></li>
+<li><a href="#code">Build it: the arm in 20 lines of Python</a></li>
+<li><a href="#reality">Reality check</a></li>
+<li><a href="#playbook">Playbook</a></li>
+<li><a href="#check">Self-check</a></li>
+<li><a href="#glossary">Glossary &amp; further reading</a></li>
+</ol>
+</div>
+
+<h2 id="summary">1. Summary: the 16 ideas and where you meet them</h2>
+<div class="card tldr">
+<h3>TL;DR</h3>
+<p>Robotics is one loop (sense, think, act) with a body wrapped around it. The guide goes from body, to sensing and control, to planning and learning, to safety and jobs. Its main message is that the hard part is often <b>the messy physical world</b> and not the clever thinking: slipping wheels, sensors that disagree, answers that come late.</p>
+</div>
+<p><span class="built">Built</span> = you write it yourself in Robo-Helper. <span class="read">Covered</span> = explained elsewhere in this course. <span class="new">New</span> = explained below.</p>
+<div class="table-wrap"><table>
+<tr><th>Idea</th><th>In one line</th><th>Where</th></tr>
+<tr><td>1 · The loop</td><td>Keep looking and correcting, and be on time</td><td><span class="built">Built</span> · <a href="18-robot-brain/16-speed.html">week 13</a></td></tr>
+<tr><td>2 · The body</td><td>Choose the simplest shape that does the job</td><td><span class="new">New</span> · <a href="#body">below</a></td></tr>
+<tr><td>3 · Degrees of freedom</td><td>Six put a hand anywhere in reach, at any tilt</td><td><span class="new">New</span> · <a href="#dof">below</a></td></tr>
+<tr><td>4 · Reaching</td><td>Joints to hand is easy; hand to joints is hard</td><td><span class="new">New</span> · <a href="#reach">below</a></td></tr>
+<tr><td>5 · Motors and gears</td><td>Gears swap speed for turning force, and add slop</td><td><span class="read">Covered</span> · <a href="23-robotics-engineer-roadmap.html#m2">Module 23</a></td></tr>
+<tr><td>6 · Sensors</td><td>Each one is wrong in its own way, so combine them</td><td><span class="built">Built</span> · <a href="18-robot-brain/22-fusion.html">week 6</a></td></tr>
+<tr><td>7 · Feedback control</td><td>Measure the mistake, correct, measure again</td><td><span class="built">Built</span> · <a href="18-robot-brain/23-wheels.html">week 9</a></td></tr>
+<tr><td>8 · Where am I?</td><td>Track how sure you are, as well as where you are</td><td><span class="built">Built</span> · <a href="18-robot-brain/24-map.html">weeks 11</a> and <a href="18-robot-brain/25-localise.html">12</a></td></tr>
+<tr><td>9 · Seeing depth</td><td>Two eyes turn a flat picture into distance</td><td><span class="new">New</span> · <a href="#depth">below</a></td></tr>
+<tr><td>10 · Planning a path</td><td>Rough plan for the whole trip, careful plan for right now</td><td><span class="built">Built</span> · <a href="18-robot-brain/06-pathfinding.html">week 5</a>, <a href="22-vector-fields.html">Module 22</a></td></tr>
+<tr><td>11 · Picking things up</td><td>What a toddler finds easy can be hardest to build</td><td><span class="read">Covered</span> · <a href="25-who-to-follow.html#goldberg">Module 25, Dex-Net</a></td></tr>
+<tr><td>12 · Balance</td><td>Keep your weight above your feet, or keep stepping</td><td><span class="new">New</span> · <a href="#balance">below</a></td></tr>
+<tr><td>13 · Learning</td><td>Practise in simulation, then prove it for real</td><td><span class="built">Built</span> · <a href="18-robot-brain/07-trial-and-error.html">bonus quest after week 5</a></td></tr>
+<tr><td>14 · Software</td><td>Slow thinking and fast motor control run on separate clocks</td><td><span class="read">Covered</span> · <a href="23-robotics-engineer-roadmap.html#m4">Module 23, ROS 2</a></td></tr>
+<tr><td>15 · Safety</td><td>Stopping must work even when the clever part fails</td><td><span class="built">Built</span> · <a href="18-robot-brain/10-llm-safety.html">week 10</a></td></tr>
+<tr><td>16 · Jobs</td><td>Build something small that works every time</td><td><span class="read">Covered</span> · <a href="23-robotics-engineer-roadmap.html#reality">Module 23</a></td></tr>
+</table></div>
+
+<h2 id="why-robotics">2. Why this matters for robotics</h2>
+<div class="card note">
+<p><strong>Track: Robotics.</strong> This is the map of the subject. It also shows where the LLM side plugs in: into “think”, and only the slow part of it. A language model can choose the next task about once a second. It can't hold a motor steady, which may need about 1,000 corrections a second.</p>
+</div>
+<ul>
+<li><strong>It shows what Robo-Helper leaves out.</strong> Robo-Helper rolls on wheels and its “hand” just picks up a block when it's close enough. Arms, grip and legs are the missing half.</li>
+<li><strong>Three clocks in one robot,</strong> with the guide's typical rates: choose a task about 1 time a second, look with a camera about 30, drive the motors about 1,000. If the slow one is late, the fast ones must still be safe.</li>
+</ul>
+
+<h2 id="new">3. Deep dive: the five new ideas</h2>
+
+<h3 id="body">Idea 2 · Choosing a body</h3>
+<div class="table-wrap"><table>
+<tr><th>Body</th><th>Good at</th><th>The price</th></tr>
+<tr><td>Arm, bolted down</td><td>Strong, exact work</td><td>Can't go anywhere</td></tr>
+<tr><td>Wheels</td><td>Cheap, steady, saves energy</td><td>Needs a flat floor</td></tr>
+<tr><td>Flying</td><td>Goes over everything</td><td>Burns energy just staying up; small drones often last about half an hour</td></tr>
+<tr><td>Legs</td><td>Stairs and rubble</td><td>Many joints, and it can fall over</td></tr>
+</table></div>
+<p>Robo-Helper has wheels because its room is flat. That's the right choice, not the boring one. People build human-shaped robots because stairs, doors and tools were made for humans. The argument against is that a simpler machine for each job has usually been cheaper and more reliable.</p>
+
+<h3 id="dof">Idea 3 · Degrees of freedom</h3>
+<p>Count the separate ways something can move:</p>
+<ul>
+<li>A drawer: 1. A robot on a floor: 3 (forward, sideways, turning), even though two wheels can only drive two of them directly.</li>
+<li>An object held in the air: <b>6</b>. Three say <em>where</em> it is, three say <em>how it's tilted</em>.</li>
+<li>So a general-purpose arm has six joints: usually three big ones to place the hand, three small ones to turn it. Your own arm has seven, and the spare lets you reach round things.</li>
+</ul>
+
+<h3 id="reach">Idea 4 · Reaching</h3>
+<div class="box idea"><span class="tag">💡 The idea</span>
+<p><b>Forward kinematics:</b> “my joints are at these angles, so where's my hand?” One question, one answer.</p>
+<p><b>Inverse kinematics:</b> “my hand must go <em>there</em>, so what should my joints do?” Now there can be two answers (elbow up, elbow down), or none, if it's out of reach.</p></div>
+<p>There's also a trap called a <b>singularity</b>. Stretch your arm out completely straight. Your hand can't move any further away, whatever your joints do. Just before that point, tiny hand movements need big joint swings. For the arm in the demo, moving the hand 1 cm straight outwards turns the elbow about:</p>
+<div class="table-wrap"><table>
+<tr><th>Hand distance (fully straight = 50 cm)</th><th>35 cm</th><th>45 cm</th><th>49 cm</th><th>49.9 cm</th></tr>
+<tr><td>Elbow turn for 1 cm</td><td>3.3°</td><td>5.4°</td><td>11.8°</td><td>37°</td></tr>
+</table></div>
+<p class="meta">These are rates at that exact spot, worked out from the arm's geometry. Robots plan paths that stay away from such poses, or slow down near them.</p>
+
+<h3 id="depth">Idea 9 · Seeing depth</h3>
+<p>One camera gives a flat picture: a small ball nearby looks like a big ball far away. Two cameras a known distance apart see each point in slightly different places. That shift tells you how far away it is:</p>
+<pre><code>distance = focal length × gap between cameras ÷ shift</code></pre>
+<p>Take a gap of 6 cm (about like your eyes) and a focal length of 600 pixels:</p>
+<div class="table-wrap"><table>
+<tr><th>Real distance</th><th>Shift</th><th>If the shift is read 1 pixel too small, the robot thinks it's at</th></tr>
+<tr><td>1 m</td><td>36 pixels</td><td>1.03 m (3 cm out)</td></tr>
+<tr><td>10 m</td><td>3.6 pixels</td><td>13.8 m (almost 4 m out)</td></tr>
+</table></div>
+<p>Same tiny mistake, more than a hundred times the error. That's why two-camera vision is great up close and poor far away. Glass and shiny things are hard for nearly every sensor, so factories cheat sensibly: they fix the lighting and the background first.</p>
+
+<h3 id="balance">Idea 12 · Balance</h3>
+<p>Draw a line straight down from your balance point. If it lands inside the area your feet cover, you can stand still. If it lands outside, you're falling.</p>
+<ul>
+<li><b>Try it:</b> stand with your heels, back and bottom against a wall, then try to touch your toes. You can't lean your bottom backwards, so your weight moves past your toes and you tip. Have something soft in front of you.</li>
+<li><b>Three legs</b> are the fewest that stand easily, like a stool. A four-legged robot can lift one foot and still have three.</li>
+<li><b>Walking is controlled falling.</b> You tip forward and catch yourself with the next foot. Robots that do this move well but can't just freeze mid-step.</li>
+</ul>
+<p>This makes stopping harder for legged robots. Robo-Helper stops for the cat by cutting its wheels. A walking robot that cuts its motors falls on the cat.</p>
+
+<h2 id="arm-demo">4. Try it: reach with a robot arm</h2>
+<div class="box play"><span class="tag">🎮 Play</span>
+<p>The upper arm is 30 cm and the forearm is 20 cm. Start by moving the joints yourself and try to touch the star. Then switch, and let the robot work out the joints.</p>
+<div class="chips" id="mode" role="group" aria-label="Who moves the arm?"></div>
+<svg id="arm" viewBox="0 0 520 320" role="img" aria-label="A two-joint robot arm"></svg>
+<div id="sliders"></div>
+<p id="armOut" aria-live="polite"></p>
+<p class="meta" id="armNote"></p>
+</div>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span> In “I place the hand” you can find: a spot with two answers, a spot too far away, and a spot <em>too close</em>. The hand can never get within 10 cm of the shoulder, because the two parts differ by 30 − 20 = 10 cm.</div>
+
+<h2 id="code">5. Build it: the arm in 20 lines of Python</h2>
+<div class="box build"><span class="tag">🛠 Build</span>
+<p>No installs needed. Save it as <code>arm.py</code> and run <code>python3 arm.py</code>. <code>hand</code> goes from joints to hand. <code>joints</code> goes backwards and returns a <em>list</em>, because there may be two answers or none.</p>
+<pre><code>from math import acos, atan2, cos, degrees, radians, sin
+
+A, B = 30, 20          # upper arm and forearm, in cm
+
+def hand(shoulder, elbow):
+    s, e = radians(shoulder), radians(elbow)
+    return A * cos(s) + B * cos(s + e), A * sin(s) + B * sin(s + e)
+
+def joints(x, y):
+    c = (x * x + y * y - A * A - B * B) / (2 * A * B)
+    if abs(c) &gt; 1:
+        return []                                  # out of reach
+    answers = []
+    for e in (acos(c), -acos(c)):
+        s = atan2(y, x) - atan2(B * sin(e), A + B * cos(e))
+        answers.append((round(degrees(s), 1), round(degrees(e), 1)))
+    return answers
+
+print(joints(35, 20))
+print([tuple(round(v, 1) for v in hand(*a)) for a in joints(35, 20)])
+print(joints(60, 0), joints(5, 0))</code></pre></div>
+<div class="box checkpoint"><span class="tag">✅ Checkpoint</span>
+<pre><code>[(1.2, 74.3), (58.3, -74.3)]
+[(35.0, 20.0), (35.0, 20.0)]
+[] []</code></pre>
+<p>Line 1: two ways to reach (35, 20). Line 2: feed both back into <code>hand</code> and both really land there. Line 3: too far, and too close. Checking an answer by running it backwards is a habit worth keeping.</p></div>
+<div class="box world"><span class="tag">🌍 Challenge</span> Make the arm draw a straight line: loop <code>x</code> from 20 to 45 with <code>y = 10</code>, always taking the first answer, and print the joints. Predict first: will the angles change by equal steps?</div>
+
+<h2 id="reality">6. Reality check</h2>
+<ul>
+<li><b>The post's caption oversells the loop.</b> It says every robot runs it thousands of times a second. The guide itself is more careful: roughly 1, 30 and 1,000 times a second for different parts.</li>
+<li><b>“Six joints can reach any position at any angle”</b> needs “within reach”. Real joints also have limits and singularities.</li>
+<li><b>The factory numbers are right.</b> The <a href="https://ifr.org/ifr-press-releases/news/five-million-robots-now-operate-in-factories-globally">International Federation of Robotics</a> counts 603,307 industrial robots installed in 2025 and 5,079,078 at work. We couldn't confirm the guide's figure of 66,000 collaborative robots.</li>
+<li><b>The history is right.</b> The first industrial robot, Unimate, started at a General Motors plant in 1961 (<a href="https://spectrum.ieee.org/unimation-robot">IEEE Spectrum</a>). A* was published in 1968 and came out of work on the robot Shakey.</li>
+<li><b>It's a map, not a course.</b> Eight pages can tell you PID exists. You understand it when you've watched your own robot overshoot in week 9. The guide has no exercises beyond two quick experiments, and names no sources.</li>
+</ul>
+
+<h2 id="playbook">7. Playbook</h2>
+<ol class="steps">
+<li><b>Before Robo-Helper:</b> read “Start here” and the 16-line table. Don't try to learn it all.</li>
+<li><b>During:</b> when you finish a week, find its row and explain the idea to someone in one sentence.</li>
+<li><b>After week 9:</b> play with the arm and run <code>arm.py</code>. You've already used <code>sin</code>, <code>cos</code> and <code>atan2</code> for steering.</li>
+<li><b>When designing any robot,</b> ask in this order: what's the simplest body? What must it sense? How late can an answer be? How does it stop if the brain crashes?</li>
+<li><b>Next step for real hardware:</b> the <a href="23-robotics-engineer-roadmap.html#kid-track">hardware track in Module 23</a>.</li>
+</ol>
+
+<h2 id="check">8. Self-check</h2>
+<details><summary>Why isn't a washing machine a robot, by this guide's definition?</summary>
+<p>It mostly follows a fixed programme. A robot measures what's around it and changes what it does, over and over. (Modern machines that weigh the clothes and adjust are a little way along the road.)</p></details>
+<details><summary>Why does a general-purpose arm need six joints?</summary>
+<p>An object has six degrees of freedom: three for position and three for tilt. You need at least one joint for each.</p></details>
+<details><summary>Which is harder, joints to hand or hand to joints, and why?</summary>
+<p>Hand to joints (inverse kinematics). It can have several answers or none, and it misbehaves near singularities. Joints to hand always has exactly one answer.</p></details>
+<details><summary>Why does two-camera depth get so bad far away?</summary>
+<p>The shift between the pictures shrinks with distance: 36 pixels at 1 m but 3.6 at 10 m in our example. A one-pixel mistake hardly matters in the first and ruins the second.</p></details>
+<details><summary>Should the emergency stop go through the robot's main program?</summary>
+<p>No. It has to work when the main program has crashed, so it runs on separate, simpler circuits. In week 10 you did the software version: simple rules that check the AI's answer.</p></details>
+<details><summary>Why use an A* grid for a floor but not for a six-joint arm?</summary>
+<p>A floor map is small. With 100 steps per joint, six joints make 100⁶, a million million squares. Arm planners try random poses and join up the safe ones.</p></details>
+
+<h2 id="glossary">9. Glossary &amp; further reading</h2>
+<div class="table-wrap"><table>
+<tr><th>Term</th><th>Meaning</th></tr>
+<tr><td>Forward / inverse kinematics</td><td>From joint angles to hand position / from hand position to joint angles.</td></tr>
+<tr><td>Singularity</td><td>A pose where the arm loses a direction it can move in, such as fully straight.</td></tr>
+<tr><td>Torque</td><td>Turning force.</td></tr>
+<tr><td>Backlash</td><td>Slack between gear teeth, which makes the hand wobble.</td></tr>
+<tr><td>Stereo vision</td><td>Working out distance from two cameras a known gap apart.</td></tr>
+<tr><td>Moravec's paradox</td><td>Things people find hard (chess) can be easier for machines than things a one-year-old does (picking up a cup).</td></tr>
+<tr><td>Reality gap</td><td>The difference between how a robot does in simulation and in the real world.</td></tr>
+<tr><td>Cobot</td><td>A collaborative robot, limited in speed and force so it can work near people.</td></tr>
+<tr><td>Real-time</td><td>Guaranteed to be on time, which isn't the same as fast.</td></tr>
+</table></div>
+<ul>
+<li><a href="https://x.com/EngineeredbyReb/status/2137249397423436183">The original eight pages</a></li>
+<li>A* paper: <a href="https://doi.org/10.1109/TSSC.1968.300136">Hart, Nilsson and Raphael, 1968</a></li>
+<li>Related: <a href="18-robot-brain/index.html">Module 18</a> (Robo-Helper) · <a href="23-robotics-engineer-roadmap.html">Module 23</a> (six-month roadmap) · <a href="21-robot-math.html#kf">Module 21</a> (the Kalman filter) · <a href="22-vector-fields.html">Module 22</a> (steering with arrows) · <a href="25-who-to-follow.html">Module 25</a> (who works on grasping, legs and learning)</li>
+</ul>
+
+<footer>Module 29 · added 2026-12-28 · <a href="../index.html">Back to course index</a></footer>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const A = 30, B = 20, S = 5, OX = 260, OY = 285, deg = 180 / Math.PI;
+  const star = [30, 25];
+  const st = { mode: 'joints', s: 90, e: -45, x: 35, y: 20, up: true };
+  const px = (x, y) => [OX + x * S, OY - y * S];
+  const fk = (s, e) => {
+    const elbow = [A * Math.cos(s), A * Math.sin(s)];
+    return { elbow, hand: [elbow[0] + B * Math.cos(s + e), elbow[1] + B * Math.sin(s + e)] };
+  };
+  function ik(x, y) {
+    const c = (x * x + y * y - A * A - B * B) / (2 * A * B);
+    if (Math.abs(c) > 1) return [];
+    return [Math.acos(c), -Math.acos(c)].map(e => {
+      const s = Math.atan2(y, x) - Math.atan2(B * Math.sin(e), A + B * Math.cos(e));
+      return { s, e, ...fk(s, e) };
+    }).sort((a, b) => b.elbow[1] - a.elbow[1]);
+  }
+  const line = (a, b, w, col, o = 1) => `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${col}" stroke-width="${w}" stroke-linecap="round" opacity="${o}"/>`;
+  const dot = (p, r, col) => `<circle cx="${p[0]}" cy="${p[1]}" r="${r}" fill="${col}" stroke="var(--bg)" stroke-width="2"/>`;
+  function arm(p, o) {
+    const b = px(0, 0), e = px(...p.elbow), h = px(...p.hand);
+    return `<g opacity="${o}">` + line(b, e, 14, 'var(--build)') + line(e, h, 10, 'var(--build)') + dot(b, 9, 'var(--muted)') + dot(e, 8, 'var(--muted)') + dot(h, 7, 'var(--accent)') + '</g>';
+  }
+  function draw() {
+    const [bx, by] = px(0, 0);
+    let g = `<circle cx="${bx}" cy="${by}" r="${(A + B) * S}" fill="none" stroke="var(--line)" stroke-width="2" stroke-dasharray="6 6"/>`
+      + `<circle cx="${bx}" cy="${by}" r="${(A - B) * S}" fill="none" stroke="var(--line)" stroke-width="2" stroke-dasharray="6 6"/>`
+      + line([0, by + 14], [520, by + 14], 2, 'var(--line)');
+    if (st.mode === 'joints') {
+      const p = fk(st.s / deg, st.e / deg), [sx, sy] = px(...star);
+      const d = Math.hypot(p.hand[0] - star[0], p.hand[1] - star[1]);
+      g += arm(p, 1) + `<text x="${sx}" y="${sy + 9}" text-anchor="middle" font-size="26">⭐</text>`;
+      $('armOut').textContent = d < 2 ? '⭐ Got it!' : `Hand at (${p.hand[0].toFixed(0)}, ${p.hand[1].toFixed(0)}) cm. The star is ${d.toFixed(0)} cm away.`;
+      $('armNote').textContent = 'Easy for the computer: two angles in, one hand position out. Hard for you: which angles reach the star?';
+    } else {
+      const sol = ik(st.x, st.y), t = px(st.x, st.y), r = Math.hypot(st.x, st.y);
+      if (sol.length) {
+        const i = st.up ? 0 : 1;
+        g += arm(sol[1 - i], .25) + arm(sol[i], 1);
+        const p = sol[i], sinE = Math.abs(Math.sin(p.e)), rate = sinE > .005 ? r / (A * B * sinE) * deg : Infinity;
+        $('armOut').textContent = `Shoulder ${Math.round(p.s * deg)}°, elbow ${Math.round(p.e * deg)}°.`;
+        $('armNote').textContent = rate > 10
+          ? `⚠️ Near a singularity: the arm is almost ${p.e * p.e < 2 ? 'straight' : 'folded flat'}. Moving the hand 1 cm in or out needs the elbow to turn at a rate of ${rate > 200 ? 'hundreds of degrees' : rate.toFixed(0) + '°'} or more.`
+          : `Two answers: the faint arm is the other one. Moving the hand 1 cm in or out turns the elbow about ${rate.toFixed(1)}°.`;
+      } else {
+        $('armOut').textContent = r > A + B ? `Too far: ${r.toFixed(0)} cm away, and the arm is only ${A + B} cm long.` : `Too close: ${r.toFixed(0)} cm away. The hand can't get nearer than ${A - B} cm.`;
+        $('armNote').textContent = 'No answer exists. A good program says so. A bad one crashes or does something strange.';
+      }
+      g += `<circle cx="${t[0]}" cy="${t[1]}" r="13" fill="none" stroke="var(--accent)" stroke-width="3"/>`;
+    }
+    $('arm').innerHTML = g;
+  }
+  const SL = { joints: [['s', 'Shoulder', 0, 180, '°'], ['e', 'Elbow', -150, 150, '°']], hand: [['x', 'Across', -51, 51, ' cm'], ['y', 'Up', 0, 54, ' cm']] };
+  function sliders() {
+    $('sliders').innerHTML = '';
+    SL[st.mode].forEach(([k, name, lo, hi, u]) => {
+      const row = document.createElement('label');
+      row.className = 'sl';
+      row.innerHTML = `<span>${name}</span><input type="range" min="${lo}" max="${hi}" step="1" value="${st[k]}" data-k="${k}"><span>${st[k]}${u}</span>`;
+      row.querySelector('input').addEventListener('input', ev => { st[k] = +ev.target.value; row.lastChild.textContent = st[k] + u; draw(); });
+      $('sliders').appendChild(row);
+    });
+    if (st.mode === 'hand') {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = 'Swap elbow up / down';
+      b.addEventListener('click', () => { st.up = !st.up; draw(); });
+      $('sliders').appendChild(b);
+    }
+  }
+  [['joints', 'I move the joints'], ['hand', 'I place the hand']].forEach(([k, label]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.setAttribute('aria-pressed', k === st.mode);
+    b.addEventListener('click', () => {
+      st.mode = k;
+      $('mode').querySelectorAll('button').forEach(o => o.setAttribute('aria-pressed', o === b));
+      sliders(); draw();
+    });
+    $('mode').appendChild(b);
+  });
+  let drag = false;
+  const move = ev => {
+    if (!drag || st.mode !== 'hand') return;
+    const r = $('arm').getBoundingClientRect();
+    st.x = Math.max(-51, Math.min(51, Math.round(((ev.clientX - r.left) * 520 / r.width - OX) / S)));
+    st.y = Math.max(0, Math.min(54, Math.round((OY - (ev.clientY - r.top) * 320 / r.height) / S)));
+    sliders(); draw();
+  };
+  $('arm').addEventListener('pointerdown', ev => { drag = true; $('arm').setPointerCapture(ev.pointerId); move(ev); });
+  $('arm').addEventListener('pointermove', move);
+  ['pointerup', 'pointercancel'].forEach(t => $('arm').addEventListener(t, () => { drag = false; }));
+  sliders(); draw();
+})();
+</script>
+</body>
+</html>
