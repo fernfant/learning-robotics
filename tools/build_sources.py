@@ -96,6 +96,9 @@ MODULES = [
     ("29", "https://x.com/EngineeredbyReb/status/2137249397423436183", "The Engineering Gal (@EngineeredbyReb)", "27 Dec 2026", "X post with eight illustrated pages (“Robotics Explained in 8 Pages”)",
      [("IFR World Robotics 2026 press release", "https://ifr.org/ifr-press-releases/news/five-million-robots-now-operate-in-factories-globally"),
       ("IEEE Spectrum on Unimate", "https://spectrum.ieee.org/unimation-robot"), ("A* paper (1968)", "https://doi.org/10.1109/TSSC.1968.300136")]),
+    ("30", "https://x.com/EngineeredbyReb/status/2137266012915634633", "The Engineering Gal (@EngineeredbyReb)", "27 Dec 2026", "X post with eight illustrated pages (“AI Engineering Explained in 8 Pages”)",
+     [("EU AI Act delay (European Parliament)", "https://www.europarl.europa.eu/news/sv/press-room/20260323IPR38829/artificial-intelligence-act-delayed-application-ban-on-nudifier-apps"),
+      ("OWASP Top 10 for LLM applications", "https://genai.owasp.org/llm-top-10/")]),
 ]
 
 e = html.escape

@@ -381,3 +381,9 @@ Set up the folder structure, schema (CLAUDE.md), shared styles and the index.
 - New page topics/29-robotics-in-16-ideas.html (Robotics): all 16 ideas mapped to the course (7 built in Robo-Helper, 4 covered elsewhere, 5 new and taught here), draggable two-joint arm (forward/inverse kinematics, singularity), 20-line Python version, no-computer experiments.
 - Fact check: IFR 2025 figures and Unimate 1961 confirmed; 66,000 cobots not confirmed; the caption's "thousands of times a second" contradicts the guide's own 1/30/1,000 rates.
 - Index: card, summary row, concept map (new kinematics/depth/balance row), "big picture" link in the kids' line. Back-link from Module 23.
+
+## [2026-12-28] ingest | AI engineering in 16 ideas (The Engineering Gal)
+- X post with eight illustrated pages, "AI Engineering Explained in 8 Pages" (twin of Module 29). Raw post, slides and the tested lookup script saved locally in sources/30-* (gitignored).
+- New page topics/30-ai-engineering-in-16-ideas.html (LLM): 16 ideas mapped to the course (12 built in Robo-Helper/Module 28, 2 covered, gaps taught: RAG, leakage and per-group checks, the prompt-injection danger triangle, EU AI Act), keyword vs meaning search demo, agent-chain calculator, 39-line no-install RAG script (output verified).
+- Fact check: arithmetic correct; EU high-risk dates (2 Dec 2027 / 2 Aug 2028) confirmed by the European Parliament; prompt injection first on OWASP's list; "3/4 word per token" true for large tokenizers, not for Module 28's 4,096-token one.
+- Index: card, summary row, concept map, big-picture link. Back-link from Module 29.
