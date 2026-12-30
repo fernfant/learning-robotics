@@ -99,6 +99,9 @@ MODULES = [
     ("30", "https://x.com/EngineeredbyReb/status/2137266012915634633", "The Engineering Gal (@EngineeredbyReb)", "27 Dec 2026", "X post with eight illustrated pages (“AI Engineering Explained in 8 Pages”)",
      [("EU AI Act delay (European Parliament)", "https://www.europarl.europa.eu/news/sv/press-room/20260323IPR38829/artificial-intelligence-act-delayed-application-ban-on-nudifier-apps"),
       ("OWASP Top 10 for LLM applications", "https://genai.owasp.org/llm-top-10/")]),
+    ("31", "https://x.com/0x_meden/status/2137891386200367358", "Martin (@0x_meden)", "29 Dec 2026", "X article (readable text ends at Layer 7; 160 repos checked on GitHub)",
+     [("LeRobot", "https://github.com/huggingface/lerobot"), ("MuJoCo", "https://github.com/google-deepmind/mujoco"), ("SO-ARM100", "https://github.com/TheRobotStudio/SO-ARM100"),
+      ("Reachy Mini", "https://github.com/pollen-robotics/reachy_mini"), ("freerobotics roadmap", "https://freerobotics.vercel.app")]),
 ]
 
 e = html.escape

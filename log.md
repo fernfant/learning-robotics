@@ -387,3 +387,8 @@ Set up the folder structure, schema (CLAUDE.md), shared styles and the index.
 - New page topics/30-ai-engineering-in-16-ideas.html (LLM): 16 ideas mapped to the course (12 built in Robo-Helper/Module 28, 2 covered, gaps taught: RAG, leakage and per-group checks, the prompt-injection danger triangle, EU AI Act), keyword vs meaning search demo, agent-chain calculator, 39-line no-install RAG script (output verified).
 - Fact check: arithmetic correct; EU high-risk dates (2 Dec 2027 / 2 Aug 2028) confirmed by the European Parliament; prompt injection first on OWASP's list; "3/4 word per token" true for large tokenizers, not for Module 28's 4,096-token one.
 - Index: card, summary row, concept map, big-picture link. Back-link from Module 29.
+
+## [2026-12-30] ingest | A robot from open source, layer by layer (Martin, @0x_meden), with Lumo as the baseline
+- X article "Every part of a robot is already free on GitHub" (29 Dec 2026). Readable text (fxtwitter, all mirrors) ends at the start of Layer 7; X login and Chrome were unavailable. Raw saved to sources/31-* (gitignored).
+- New page topics/31-robot-from-open-source.html (Robotics): 10 layers, each with Lumo today / next repo / Lumo project; Lumo card from the lamp-robot project (7 joints and limits from body.py, parts and prices from guide/shop.js, simulated tip test 10.7 N / 39.8 N, safety limits); three tracks; 160-repo searchable table (96 article picks for layers 1-6, 64 ours for 7-10, all checked via GitHub GraphQL on 30 Dec 2026: none missing or archived, 42 quiet >1 year); build-partner prompt; milestone checklist; reality check.
+- Index: card, summary row, concept map, big-picture line. Back-links from Modules 23 and 29.

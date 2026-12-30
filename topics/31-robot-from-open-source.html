@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robot From Open Source</title>
+<link rel="stylesheet" href="../style.css?v=16">
+<style>
+  main p code, main li code { overflow-wrap: anywhere; }
+  .lumo { border: 1px solid var(--line); border-left: 6px solid var(--bot); border-radius: 10px; padding: 10px 14px; margin: 12px 0; background: var(--card); }
+  .lumo > b:first-child { color: var(--bot); }
+  .lumo p { margin: 6px 0; }
+  .layers { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 12px 0; }
+  .layers a { display: block; text-decoration: none; color: inherit; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--card); }
+  .layers a:hover { border-color: var(--accent); }
+  .layers .n { font-size: .8rem; color: var(--muted); }
+  .layers .t { font-weight: 700; }
+  .layers .s { font-size: .8rem; margin-top: 2px; }
+  .yes { color: var(--ok); font-weight: 700; }
+  .part { color: var(--build); font-weight: 700; }
+  .no { color: var(--muted); font-weight: 700; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .chips button[aria-pressed="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+  .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0; }
+  .filters input[type=search] { flex: 1 1 200px; font: inherit; padding: 6px; box-sizing: border-box; }
+  #repo-table td:nth-child(3) { white-space: nowrap; font-size: .85rem; color: var(--muted); }
+  #repo-table .q { color: var(--warn); font-weight: 700; }
+  #repo-table tr.hide { display: none; }
+  @media (max-width: 600px) {
+    #repo-table tr:first-child { display: none; }
+    #repo-table tr { display: grid; grid-template-columns: 1fr auto; border-bottom: 1px solid var(--line); padding: 6px 0; }
+    #repo-table td { border: 0; padding: 2px 4px; }
+    #repo-table td:nth-child(2) { grid-column: 1 / -1; }
+  }
+  .big-out { font-size: 1.2rem; font-weight: 700; margin: 6px 0; }
+  .plan label { display: block; margin: 5px 0; }
+</style>
+</head>
+<body>
+<main>
+<nav class="crumbs"><a href="../index.html">← LLMs &amp; Robotics</a> · Module 31</nav>
+
+<div class="eyebrow"><span class="track robo">Robotics</span>Module 31 · Build a robot from open source</div>
+<h1>A robot from open source, layer by layer: 10 layers, 160 checked repos, and Lumo as our worked example</h1>
+<p class="lede">Every part of a robot already exists as free code: the world it practises in, its body, legs, hands, eyes, voice and brain. This module walks through the ten layers in the order a robot is built. At every layer it shows what <b>Lumo</b>, our desk-lamp robot, already does, which open repo would take it further, and a safe project to try next.</p>
+<p class="meta">Source: Martin (@0x_meden), “Every part of a robot is already free on GitHub. Here are 160 repos, layer by layer”, X article, 29 Dec 2026 · <a href="https://x.com/0x_meden/status/2137891386200367358">post</a>. The text we could read stops at the start of Layer 7. Layers 1 to 6 (96 repos) follow the article's picks. Layers 7 to 10 (64 repos) are our own picks. All 160 were checked on GitHub on 30 Dec 2026: every one exists, none is archived, and each row below shows its last change and stars. The repo descriptions, Lumo sections, projects and checks are ours.</p>
+
+<div class="card note"><strong>For Robo-Helper builders (ages 12+):</strong> Read “Start here” and the <a href="#lumo">Lumo card</a>, then pick one layer and do its “Lumo project” with a grown-up. Everything in Layers 1, 5 and 6 can be done on a laptop with no robot. Real motors come later, and always with an adult: Lumo's motors are strong enough to pinch. <a href="18-robot-brain/index.html">Back to Robo-Helper</a>.</div>
+
+<section class="kid" id="start">
+<h2>Start here (no maths needed)</h2>
+<p class="big">A robot is built like a sandwich, one layer at a time. Somebody has already made free versions of almost every layer, so you can borrow them, see how they work, and swap in your own.</p>
+<h3>Meet Lumo</h3>
+<p>Lumo is our desk-lamp robot, shaped like a paper fox. It has a lampshade head with a camera, a ring of 24 coloured lights, two ears, and seven motors. It can follow your face, dance, glow, listen and talk back. You'll see it on every layer of this page: what it already does, and what it could learn next.</p>
+<h3>The ten layers</h3>
+<ol>
+<li><b>The world</b>: a pretend world (a simulator) where crashes are free. Lumo has one.</li>
+<li><b>The body</b>: motors, plastic parts and wires.</li>
+<li><b>Legs</b>, 4. <b>Hands</b>: walking and grabbing. Lumo has neither, but it learns moves when you guide it by hand.</li>
+<li value="5"><b>Eyes</b>: finding things in camera pictures. Lumo finds faces.</li>
+<li><b>Voice</b>: hear, think, speak. Lumo does all three on a Mac with no internet.</li>
+<li><b>The brain</b>: one model that sees, reads and moves. Lumo's next big step.</li>
+<li><b>Whole humanoid</b>, 9. <b>Wheels</b>, 10. <b>Wings</b>: other kinds of body.</li>
+</ol>
+<h3>Try it (no robot needed)</h3>
+<p>Install MuJoCo with a grown-up (<code>pip install mujoco</code>), open its viewer (<code>python -m mujoco.viewer</code>), drag a model into the window and grab it with the mouse. You've just used the same physics engine Lumo's simulator runs on.</p>
+<h3>Words to know</h3>
+<dl>
+<dt>Repo</dt><dd>A project's folder of code on GitHub, with its history.</dd>
+<dt>Simulator</dt><dd>A video-game version of the world where a robot can practise safely.</dd>
+<dt>Teleoperation</dt><dd>Steering a robot by hand so it can learn from what you showed it.</dd>
+<dt>Robot brain (VLA)</dt><dd>A vision-language-action model: camera picture and words in, motor moves out.</dd>
+</dl>
+</section>
+<p class="deeper"><strong>Going deeper:</strong> the Lumo card with its real numbers, three tracks (free, an SO-101 arm, or Lumo), all ten layers with a Lumo project for each, a searchable table of all 160 repos, a build-partner prompt, and an honest check of the article's claims.</p>
+
+<div class="toc">
+<strong>In this module</strong>
+<ol>
+<li><a href="#summary">Summary: the ten layers and where Lumo stands</a></li>
+<li><a href="#why-robotics">Why this matters</a></li>
+<li><a href="#lumo">The baseline: Lumo, in numbers</a></li>
+<li><a href="#setup">Set up: three tracks, two tools, the 15-minute repo check</a></li>
+<li><a href="#layers">Deep dive: the ten layers, each with a Lumo project</a></li>
+<li><a href="#repos">All 160 repos (searchable)</a></li>
+<li><a href="#partner">Your AI build partner</a></li>
+<li><a href="#reality">Reality check</a></li>
+<li><a href="#playbook">Playbook and progress</a></li>
+<li><a href="#check">Self-check</a></li>
+<li><a href="#glossary">Glossary &amp; further reading</a></li>
+</ol>
+</div>
+
+<h2 id="summary">1. Summary: the ten layers and where Lumo stands</h2>
+<div class="card tldr">
+<h3>TL;DR</h3>
+<p>Don't build a robot from scratch, and don't clone a giant repo you'll never get running. Build it in layers, in order, and at each layer run the smallest example from one well-chosen repo before changing anything. Layers 1 (the world), 2 (the body) and 7 (the brain) are the trunk every robot shares. Eyes (5) and voice (6) plug into anything. Legs, hands, humanoids, wheels and wings are branches: pick the body you want. Lumo already covers parts of layers 1, 2, 4, 5 and 6, so its next real leap is Layer 7: a robot brain trained on Lumo's own demonstrations.</p>
+</div>
+<div class="layers">
+<a href="#l1"><div class="n">Layer 1 · trunk</div><div class="t">🌍 The world</div><div class="s"><span class="yes">Lumo: yes</span>, MuJoCo</div></a>
+<a href="#l2"><div class="n">Layer 2 · trunk</div><div class="t">🦴 The body</div><div class="s"><span class="yes">Lumo: yes</span>, 7 motors</div></a>
+<a href="#l3"><div class="n">Layer 3 · branch</div><div class="t">🐕 Legs</div><div class="s"><span class="no">Lumo: no</span>, but balance</div></a>
+<a href="#l4"><div class="n">Layer 4 · branch</div><div class="t">✋ Hands</div><div class="s"><span class="part">Lumo: partly</span>, learns by hand</div></a>
+<a href="#l5"><div class="n">Layer 5 · plug-in</div><div class="t">👀 Eyes</div><div class="s"><span class="part">Lumo: partly</span>, faces</div></a>
+<a href="#l6"><div class="n">Layer 6 · plug-in</div><div class="t">🗣️ Voice</div><div class="s"><span class="yes">Lumo: yes</span>, offline</div></a>
+<a href="#l7"><div class="n">Layer 7 · trunk</div><div class="t">🧠 The brain</div><div class="s"><span class="part">Lumo: hand-written</span>; next step</div></a>
+<a href="#l8"><div class="n">Layer 8 · branch</div><div class="t">🧍 Humanoid</div><div class="s"><span class="no">Lumo: no</span>, but copying you</div></a>
+<a href="#l9"><div class="n">Layer 9 · branch</div><div class="t">🚗 Wheels</div><div class="s"><span class="no">Lumo: no</span></div></a>
+<a href="#l10"><div class="n">Layer 10 · branch</div><div class="t">🚁 Wings</div><div class="s"><span class="no">Lumo: no</span></div></a>
+</div>
+
+<h2 id="why-robotics">2. Why this matters</h2>
+<div class="card note">
+<p><strong>Track: Robotics.</strong> This is the practical sequel to <a href="23-robotics-engineer-roadmap.html">Module 23's roadmap</a> (electronics, ROS 2, maths) and <a href="29-robotics-in-16-ideas.html">Module 29's sixteen ideas</a>. Robo-Helper taught the ideas in plain Python. This module points to the real code that runs real robots. It connects to the LLM side twice: the voice layer is a local language model (<a href="28-build-your-own-llm/index.html">Module 28</a> builds a tiny one), and the brain layer is a language model with motors attached (<a href="25-who-to-follow.html">Module 25</a> has the people behind it).</p>
+</div>
+<ul>
+<li><strong>The author's job claim</strong> is that most engineering jobs at robot companies ask for hands-on experience with real robots, and few require a PhD. We couldn't check it (see the <a href="#reality">reality check</a>), but the advice that follows from it is sound: running real repos on a real robot is the experience.</li>
+<li><strong>Lumo makes it concrete.</strong> A lamp with seven motors is small enough to build at home and complex enough to need every trunk layer.</li>
+</ul>
+
+<h2 id="lumo">3. The baseline: Lumo, in numbers</h2>
+<div class="lumo"><b>Lumo, the paper fox</b> · status on 30 Dec 2026: the code runs in the simulator and with pretend motors. Parts are being bought, and three printed pieces are waiting for real measurements. Nothing has moved on a real motor yet.
+<div class="table-wrap"><table>
+<tr><th>Joint</th><th>Range</th><th>Top speed</th><th>Force limit</th></tr>
+<tr><td>yaw (turns the whole lamp)</td><td>−90° to 90°</td><td>120°/s</td><td>1.03 N·m</td></tr>
+<tr><td>shoulder</td><td>−30° to 5°</td><td>60°/s</td><td>1.2 N·m</td></tr>
+<tr><td>elbow</td><td>30° to 85°</td><td>60°/s</td><td>1.2 N·m</td></tr>
+<tr><td>nod</td><td>−80° to −15°</td><td>200°/s</td><td>0.59 N·m</td></tr>
+<tr><td>tilt</td><td>−35° to 35°</td><td>160°/s</td><td>0.59 N·m</td></tr>
+<tr><td>left and right ears</td><td>−40° to 40°</td><td>260°/s</td><td>0.59 N·m</td></tr>
+</table></div>
+<p class="meta">Each motor can push up to 2.94 N·m. Lumo's software allows each joint only part of that: about 20% for the head and ears, up to about 40% for the shoulder and elbow.</p>
+<ul>
+<li><b>Body:</b> seven 12 V bus servo motors (ST3215/STS3215, the same family as the SO-101 arm), on a Waveshare bus adapter. Sixteen PLA printed parts, each with its own version number. A 12 V, 5 A power supply.</li>
+<li><b>Light:</b> a 24-LED ring driven by a tiny M5Stack Atom Lite running MicroPython, brightness capped so the PLA doesn't get hot.</li>
+<li><b>Senses:</b> a 2-megapixel USB camera with a microphone, and a USB speaker.</li>
+<li><b>Brain:</b> a Mac, over USB-C. Behaviours: follow, read, happy, dance, learn, replay, snooze, drift and sleep.</li>
+<li><b>Simulator:</b> MuJoCo, with the real part shapes and estimated weights.</li>
+</ul>
+<p><b>Real numbers from Lumo's simulator:</b> with the arm reaching out, a push of about <b>10.7 newtons</b> on the head tips Lumo forward, roughly a 1 kg weight's worth. Pulling the face downwards takes <b>39.8 N</b>. So it's stable enough to nod and dance, and gentle enough that a person can easily stop it. Lumo's own test suite runs 142 checks.</p>
+<p><b>Safety already built in:</b> joint and force limits, giving way when something blocks an arm, sleeping before the motors reach their own 50 °C limit, a list of stop words (“stop”, “freeze”, “emergency”), and a language model that can only choose from Lumo's known actions. Anything else becomes “none”, so the AI can't invent a move.</p>
+<p><b>Cost:</b> the parts with listed prices come to roughly <b>£270 to £305</b>, mostly the seven motors. A few parts aren't priced yet: the USB hub, power supply, 5 V converter, filament, rubber feet and screwdrivers. A 3D printer is extra.</p>
+</div>
+
+<h2 id="setup">4. Set up: three tracks, two tools, the 15-minute repo check</h2>
+<h3>Pick a track</h3>
+<div class="table-wrap"><table>
+<tr><th>Track</th><th>Cost</th><th>You get</th><th>You miss</th></tr>
+<tr><td><b>Simulator only</b> (the article's $0 track)</td><td>free; rent a GPU by the hour only for the heavy brain models</td><td>every layer, on a laptop</td><td>the “it really moved” moment</td></tr>
+<tr><td><b>First real arm</b> (the article's $230 track)</td><td>about $230 for an SO-101 leader and follower pair</td><td>LeRobot's default arm: teach it by hand, then train a brain on it</td><td>a head, a voice and lights</td></tr>
+<tr><td><b>Lumo</b> (ours)</td><td>roughly £270–305 of priced parts, plus a 3D printer</td><td>a whole character: seven joints, camera, lights and voice</td><td>a gripper: Lumo looks and gestures, it doesn't pick things up</td></tr>
+</table></div>
+<p>The SO-101 and Lumo use the same motor family (STS3215), so code written for one, such as LeRobot's motor driver, is a good starting point for the other.</p>
+
+<h3>The two tools the article puts everywhere</h3>
+<ul>
+<li><b>ROS 2</b> lets a camera, motors and a brain on different computers talk to each other. Lumo doesn't use it: everything is on one Mac over USB, and plain Python is simpler. You'd add it when Lumo grows a second computer, or to use Nav2 or MoveIt.</li>
+<li><b>Rerun</b> shows camera pictures, 3D points and joint angles on one timeline. For Lumo this would be the easiest win: log the joint angles and the face position, and see exactly when “follow” lags.</li>
+</ul>
+
+<h3>The 15-minute repo check</h3>
+<ol class="steps">
+<li><b>Look at the last change.</b> Over a year old means expect install trouble. This table shows the date for all 160 repos.</li>
+<li><b>Read the README once, top to bottom,</b> before typing anything.</li>
+<li><b>Run the smallest example exactly as written</b> before changing a line.</li>
+<li><b>Search the open issues for your error.</b> Someone has usually hit it already.</li>
+<li><b>Ours: check the licence and the hardware.</b> A brain model that needs a 24 GB NVIDIA card won't run on a Mac, however good the README is.</li>
+</ol>
+
+<h2 id="layers">5. Deep dive: the ten layers, each with a Lumo project</h2>
+
+<h3 id="l1">Layer 1 · The world: simulators</h3>
+<p>Every robot is tested in a simulator before it's trusted with real motors. A crash there costs nothing. <b>Goal:</b> run a robot in a simulator, change one thing and see what happens. <b>Start with:</b> MuJoCo. It's free, runs on any laptop, and handles contacts well.</p>
+<div class="lumo"><b>Lumo today:</b> a full MuJoCo model with the real part shapes, motors with friction, and all 24 lights, viewable on a local web page. Tests check its moves without any hardware.
+<p><b>Lumo project:</b> in the simulator, make Lumo's lampshade twice as heavy and re-run its tip test. Predict first: does the push needed to tip it go up or down? Then try Moon gravity on a MuJoCo humanoid, the article's first exercise.</p>
+<p><b>Next repo:</b> <a href="https://github.com/google-deepmind/mujoco_playground">MuJoCo Playground</a>, to train many Lumos at once later, in Layer 7.</p></div>
+<p><b>Learn it properly:</b> Russ Tedrake's <a href="https://underactuated.csail.mit.edu/">Underactuated Robotics</a> (MIT, free), built on Drake. <b>Milestone:</b> a simulator runs on your machine and you've changed a robot or its world.</p>
+
+<h3 id="l2">Layer 2 · The body: robots you can build</h3>
+<p>This is where code becomes something on your desk. Every robot in this layer has an open parts list, CAD files and code. <b>Goal:</b> pick the one body you'll build or simulate, and know every part in it. <b>Start with:</b> the SO-ARM100 repo. Read the SO-101 parts list and assembly guide end to end, then move each joint of its model in MuJoCo.</p>
+<div class="lumo"><b>Lumo today:</b> a complete open-style body. It has a parts list with prices and where each part was checked, 16 printed pieces, a cable plan, and a version number for every piece, so an old print never gets mixed up with a new one.
+<p><b>Lumo project:</b> compare Lumo with its closest open cousin, <a href="https://github.com/pollen-robotics/reachy_mini">Reachy Mini</a>, also a desk robot that moves while it talks. Count both robots' joints and find each one's most expensive part. What did each design choose differently?</p></div>
+<p><b>Learn it properly:</b> Kevin Lynch's <a href="https://modernrobotics.northwestern.edu/">Modern Robotics</a> (free book and videos) for joints and kinematics. Module 29's <a href="29-robotics-in-16-ideas.html#arm-demo">draggable arm</a> is the two-joint warm-up. <b>Milestone:</b> you've picked a body, you have its parts list, and you've moved it in a simulator.</p>
+
+<h3 id="l3">Layer 3 · Legs: robot dogs</h3>
+<p>Four legs is where robots stop rolling and start balancing. <b>Goal:</b> understand a gait and make a simulated robot dog walk. <b>Start with:</b> Unitree's robots in MuJoCo (make a Go2 stand up), then read CHAMP's README to see a hand-written gait before trying learned ones.</p>
+<div class="lumo"><b>Lumo today:</b> no legs, but the same physics. Standing still means keeping the centre of mass over the feet. That's why Lumo has a weight disc in its base and 12 rubber feet, and why the tip test exists.
+<p><b>Lumo project:</b> find the arm pose where Lumo is <em>least</em> stable, by running the tip test with the arm stretched forward and folded back. Then explain to someone why a robot dog lifts only one leg at a time when walking slowly.</p></div>
+<p><b>Learn it properly:</b> Zac Manchester's Optimal Control (CMU, 16-745) for the maths of LQR and MPC. <b>Milestone:</b> a simulated dog stands and moves, and you can explain a trot without notes.</p>
+
+<h3 id="l4">Layer 4 · Hands: grippers, teleoperation and touch</h3>
+<p>A robot without hands can look at the world but not change it. Most robot learning today starts with a person showing a robot what to do. <b>Goal:</b> know the main ways robots grab things, and how people record demonstrations. <b>Start with:</b> ALOHA (two arms steered by hand), then GELLO, the same idea much cheaper.</p>
+<div class="lumo"><b>Lumo today:</b> no gripper, but it already does the cheapest kind of demonstration. In <code>learn</code> mode you move Lumo's head with your hand. Lumo only follows once you push a joint past 3.7°, more than its own weight can pull it. It records the move and plays it back with <code>replay</code>. That's teaching by guiding, the idea behind leader-follower arms.
+<p><b>Lumo project:</b> teach Lumo a three-second “hello” (nod, tilt, both ears up) five times, as similarly as you can. Then write down what changed between your five versions. That variation is exactly what a Layer 7 brain would learn from, and why demonstrations need to be consistent.</p></div>
+<p><b>Milestone:</b> you can explain teleoperation, and you've driven a robot by hand, real or simulated.</p>
+
+<h3 id="l5">Layer 5 · Eyes: vision, depth and 3D</h3>
+<p>A robot never sees an “apple”: it sees millions of numbers. This layer turns them into objects, distances and maps. <b>Goal:</b> find an object by name in a photo and estimate how far away it is. <b>Start with:</b> Grounding DINO (type “cup”, get a box) plus Depth Anything V2 (a distance guess for every pixel).</p>
+<div class="lumo"><b>Lumo today:</b> finds faces with YuNet, a small OpenCV model, and turns to follow them. That's the <code>follow</code> behaviour.
+<p><b>Lumo project:</b> on a laptop with a webcam, run Grounding DINO on five photos of a desk and find “book” and “mug”. Then run Depth Anything on the same photos. Which object does it think is closest? Is it right? That's the start of a smarter <code>read</code> mode that points the light at the book instead of at a face.</p></div>
+<p><b>Learn it properly:</b> Stanford's <a href="https://cs231n.stanford.edu/">CS231n</a> (computer vision) and Cyrill Stachniss's SLAM lectures. <b>Milestone:</b> point a model at a photo, find an object by name and say roughly how far away it is.</p>
+
+<h3 id="l6">Layer 6 · Voice: hear, think, speak</h3>
+<p>The quickest way to make a robot feel alive is to let it answer. All of it can run offline. <b>Goal:</b> a loop that wakes on a word, understands you and answers aloud. <b>The article's starter:</b> faster-whisper, Ollama and Piper, in about 30 lines of Python.</p>
+<div class="lumo"><b>Lumo today:</b> already past the starter. It runs offline on the Mac, needs about 7 GB of free memory, and downloads about 8 GB the first time.
+<div class="table-wrap"><table>
+<tr><th>Step</th><th>Lumo uses</th><th>The article's starter</th></tr>
+<tr><td>Is someone talking?</td><td>Silero VAD</td><td>Silero VAD</td></tr>
+<tr><td>Speech to text</td><td>Parakeet v3</td><td>faster-whisper</td></tr>
+<tr><td>Think</td><td>Gemma 4 E4B, on the Mac's chip</td><td>a model in Ollama</td></tr>
+<tr><td>Speak</td><td>Pocket TTS</td><td>Piper</td></tr>
+<tr><td>Its name</td><td>listens for “Lumo” in the text</td><td>openWakeWord</td></tr>
+<tr><td>Extras</td><td>removes its own voice from the microphone, so you can interrupt it and say “stop”</td><td>none</td></tr>
+</table></div>
+<p><b>Lumo project:</b> time Lumo's reply, from the end of your sentence to its first word. Then work out which step takes longest. <a href="18-robot-brain/16-speed.html">Robo-Helper week 13</a> taught exactly this stopwatch habit.</p></div>
+<p><b>Learn it properly:</b> Andrej Karpathy's <a href="https://karpathy.ai/zero-to-hero.html">Neural Networks: Zero to Hero</a>, or build one yourself in <a href="28-build-your-own-llm/index.html">Module 28</a>. <b>Milestone:</b> you talk, and your computer answers aloud with no internet.</p>
+
+<h3 id="l7">Layer 7 · The brain: robot foundation models</h3>
+<p>The layer everyone is racing for: one model that looks through the camera, reads an instruction and moves the motors. The article opens with Dexmal's DM1-Flash, released on 28 December. Dexmal describes it as a 5-billion-number robot brain under the Apache 2.0 licence that runs on a single RTX 4090, and reports 62.9% success on 178 real-robot tasks it wasn't trained on. That's Dexmal's own figure, and we haven't checked it. <b>Goal:</b> run a pretrained robot brain in a simulator, then fine-tune one on your own demonstrations. <b>Start with:</b> <a href="https://github.com/huggingface/lerobot">LeRobot</a>. It records demonstrations in a standard format, trains small brains such as ACT and SmolVLA, and already has drivers for the STS3215 motor family.</p>
+<div class="lumo"><b>Lumo today:</b> its brain is hand-written. <code>brain.py</code> turns what the camera sees into moves, using rules, a dance table and the recorded <code>learn</code> moves. The same file runs the simulator and the real lamp unchanged. That's a good design, because a learned brain could later replace one behaviour at a time.
+<p><b>Lumo project (the big one):</b> record 30–50 demonstrations of one behaviour, such as “look at the face, then nod twice”, by guiding Lumo or by running its hand-written <code>follow</code> and logging camera frames and joint angles. Save them in LeRobot's dataset format and train ACT, its smallest policy. Test it in Lumo's simulator first. Keep the safety layer <em>outside</em> the learned brain: joint limits, force limits and stop words stay in code it can't change.</p></div>
+<p><b>Learn it properly:</b> the <a href="https://huggingface.co/learn/robotics-course/unit0/1">Hugging Face robotics course</a>, and <a href="25-who-to-follow.html">Module 25</a> for the researchers behind these models. <b>Milestone:</b> a pretrained brain runs in simulation, and you've trained one small policy on your own data.</p>
+
+<h3 id="l8">Layer 8 · The full body: humanoids</h3>
+<p>Humanoids combine everything: balance, hands, eyes, voice and a brain, in a body made for human spaces. Most open work here is training whole-body control in simulation and moving it to real Unitree, Booster or printed robots. <b>Start with:</b> MuJoCo Playground's humanoid examples, or Isaac Lab if you have an NVIDIA GPU.</p>
+<div class="lumo"><b>Lumo today:</b> not a humanoid, but it has a head, a neck and expressive ears, and humanoid research has a trick it could borrow: <b>motion retargeting</b>, which copies a person's movement onto a robot body with a different shape (as GMR does).
+<p><b>Lumo project:</b> Lumo can already find your face. Use the face's left-right and up-down movement to drive Lumo's yaw and nod, so it copies your head. Clamp every angle to Lumo's limits, and decide what Lumo's ears should do when you tilt your head. That's retargeting, at desk scale.</p></div>
+
+<h3 id="l9">Layer 9 · On wheels: self-driving</h3>
+<p>Self-driving is the biggest open-source robotics field: full stacks such as Autoware and openpilot, simulators such as CARLA, and small cars such as Donkeycar and F1TENTH. <b>Start with:</b> <a href="https://github.com/AtsushiSakai/PythonRobotics">PythonRobotics</a>, short readable versions of the planners and filters. Then CARLA, if you have a strong GPU.</p>
+<div class="lumo"><b>Lumo today:</b> doesn't drive. <b>Bridge:</b> Robo-Helper's weeks <a href="18-robot-brain/23-wheels.html">9</a>, <a href="18-robot-brain/24-map.html">11</a> and <a href="18-robot-brain/25-localise.html">12</a> are the same ideas (odometry, mapping, a particle filter) that every robot car runs.</div>
+
+<h3 id="l10">Layer 10 · In the air: drones</h3>
+<p>Drone software is mature and open: PX4 and ArduPilot fly millions of aircraft. Small drones like the Crazyflie are made for learning. <b>Start with:</b> <a href="https://github.com/utiasDSL/gym-pybullet-drones">gym-pybullet-drones</a> in simulation, never a real drone indoors without an adult and a safe space.</p>
+<div class="lumo"><b>Lumo today:</b> doesn't fly. <b>Bridge:</b> a drone holds itself level with the same loop as Lumo holding a pose: measure the error, correct it, measure again. That's the PID loop from <a href="18-robot-brain/23-wheels.html">Robo-Helper week 9</a>.</div>
+
+<h2 id="repos">6. All 160 repos (searchable)</h2>
+<p>Filter by layer, search by name or job, or hide repos with no change in the past year. ★ = GitHub stars and the date = last change, both checked on 30 Dec 2026. <span class="q">quiet</span> = no change for over a year: often code from a famous paper that still works, but expect install trouble.</p>
+<div class="chips" id="lchips" role="group" aria-label="Filter by layer"></div>
+<div class="filters">
+<input type="search" id="rq" placeholder="Search: depth, voice, Unitree…" aria-label="Search repos">
+<label><input type="checkbox" id="ract"> active only</label>
+<label><input type="checkbox" id="rours"> our picks only</label>
+</div>
+<p class="big-out" id="rcount"></p>
+<div class="table-wrap"><table id="repo-table"><tr><th>Repo</th><th>What it does</th><th>Last change · ★</th></tr></table></div>
+
+<h2 id="partner">7. Your AI build partner</h2>
+<p>The article suggests setting up an AI assistant with standing instructions as a build mentor. Here's our version for Lumo, to paste into a chat or a project's instructions (a grown-up's account: most assistants have a minimum age):</p>
+<pre><code>You are my robotics build mentor. I'm building Lumo, a desk-lamp robot:
+seven STS3215 bus servos (12 V), a 24-LED ring on an M5Stack Atom Lite, a USB camera
+and speaker, PLA printed parts, and a Mac running Python (MuJoCo simulator,
+YuNet face tracking, an offline voice loop).
+When I paste a repo name, a README section or an error:
+1. Say in plain words what it does and whether it can run on a Mac without an NVIDIA GPU.
+2. Give me the one next command, and the smallest example to try first.
+3. If anything could hurt someone or damage the motors, the plastic or the power supply, say that FIRST.
+4. Keep safety limits (joint limits, force limits, stop words) outside any learned model.
+Don't write the whole project for me. Ask me what I expect to happen before I run it.</code></pre>
+<p>Use it to get unstuck, not to skip running the examples yourself.</p>
+
+<h2 id="reality">8. Reality check</h2>
+<ul>
+<li><b>“Every repo was checked by hand: it exists and isn't archived.”</b> <span class="yes">True.</span> We checked all 96 of the article's entries (95 unique, since OpenCat appears twice) on GitHub. But 28 have had no change in over a year, which breaks the article's own rule that “older than a year means expect install pain”. Several (Grounding DINO, ORB-SLAM3, walk-these-ways, Cheetah-Software) are classics that are still widely used, so read “quiet” as a warning, not a ban.</li>
+<li><b>We could only read part of the article.</b> The text stops at the start of Layer 7, so the article's own picks for Layers 7 to 10, its full course list and its $230 parts list are missing here. Our 64 picks for those layers were checked the same way. 14 of them are quiet, mostly the original code of influential papers (ACT, Diffusion Policy, OpenVLA).</li>
+<li><b>Numbers we couldn't check:</b> the 586 robot-company jobs (65% asking for real-robot experience, 7 needing a PhD) come from the author's own reading. The “330,000 views, 5,800 bookmarks” is self-promotion. DM1-Flash's 62.9% is Dexmal's own result.</li>
+<li><b>Hardware reality:</b> many Layer 5, 7 and 8 repos assume an NVIDIA GPU. On a Mac, MuJoCo, OpenCV, the voice tools, LeRobot's small policies and PythonRobotics all work. Isaac Sim, Isaac Lab and most big brain models need a rented GPU.</li>
+<li><b>The course links point to freedof.com,</b> which we didn't open. The direct links on this page go to the courses' own sites.</li>
+<li><b>Lumo's numbers are simulated.</b> Weights and friction are estimates, and three printed pieces wait for real measurements. Re-run the tip test once it's built.</li>
+</ul>
+
+<h2 id="playbook">9. Playbook and progress</h2>
+<p>Tick each milestone when you've really done it. Ticks are saved in this browser only.</p>
+<p class="big-out" id="pprog"></p>
+<div class="plan" id="plan">
+<label><input type="checkbox" data-id="1"> Layer 1: a simulator runs on my machine, and I changed something in it</label>
+<label><input type="checkbox" data-id="2"> Layer 2: I know every part of my robot, Lumo or an SO-101, and moved it in simulation</label>
+<label><input type="checkbox" data-id="3"> Layer 3: I made a simulated dog stand, and can explain a trot</label>
+<label><input type="checkbox" data-id="4"> Layer 4: I taught Lumo (or a simulated arm) a move by hand</label>
+<label><input type="checkbox" data-id="5"> Layer 5: I found an object by name and estimated its distance</label>
+<label><input type="checkbox" data-id="6"> Layer 6: my computer answers out loud with no internet, and I timed it</label>
+<label><input type="checkbox" data-id="7"> Layer 7: I trained a small policy on my own demonstrations and tested it in simulation</label>
+<label><input type="checkbox" data-id="8"> Layer 8: Lumo (or a simulated head) copies my head movement</label>
+<label><input type="checkbox" data-id="9"> Layer 9: I ran one PythonRobotics planner and changed its map</label>
+<label><input type="checkbox" data-id="10"> Layer 10: I flew a simulated drone and made it hover</label>
+</div>
+<ol class="steps">
+<li><b>One repo per layer.</b> Start with the suggested one, and run its smallest example before you change anything.</li>
+<li><b>Simulator before motors, always.</b> Lumo's code runs unchanged in both, so prove it in MuJoCo first.</li>
+<li><b>Write down what broke and how you fixed it,</b> with a number, as in <a href="23-robotics-engineer-roadmap.html#playbook">Module 23</a>.</li>
+<li><b>Version every printed part,</b> as Lumo does: bump only the piece that changed and mark the number on it.</li>
+<li><b>Keep safety outside the clever part:</b> limits and stop words in plain code, never only in a prompt or a learned model.</li>
+</ol>
+
+<h2 id="check">10. Self-check</h2>
+<details><summary>Which three layers does every robot share, and which two plug into any body?</summary>
+<p>The world (1), the body (2) and the brain (7) are the trunk. Eyes (5) and voice (6) plug into any body. Legs, hands, humanoids, wheels and wings are branches.</p></details>
+<details><summary>Why does Lumo only follow your hand after you push a joint 3.7°?</summary>
+<p>Gravity alone can pull a joint about 3.44° at full motor force. The threshold is just above that, so Lumo can tell “a hand is guiding me” from “my own weight is sagging”.</p></details>
+<details><summary>Why should Lumo's stop words and force limits never live inside a learned brain?</summary>
+<p>A learned model can be wrong, or fooled, in ways nobody predicted. Limits in plain code always apply, whatever the model outputs. In Lumo, the language model can only choose known actions: anything else becomes “none”.</p></details>
+<details><summary>Why might code written for an SO-101 arm help with Lumo?</summary>
+<p>Both use the STS3215 family of bus servos, so the motor communication (positions, speeds, force limits) is the same. Only the joints and their limits differ.</p></details>
+<details><summary>A repo's last change was two years ago. Should you skip it?</summary>
+<p>Not automatically. Famous papers' code often stays frozen and still works. Expect install trouble: check the issues and pin old library versions. Prefer an active fork if there is one.</p></details>
+<details><summary>Lumo's voice loop needs about 7 GB of memory. Why does that matter for a robot?</summary>
+<p>A robot's computer has to run seeing, thinking, talking and motor control at once. If the voice model takes most of the memory, something else slows down, and a late answer from a robot can be a wrong one.</p></details>
+
+<h2 id="glossary">11. Glossary &amp; further reading</h2>
+<div class="table-wrap"><table>
+<tr><th>Term</th><th>Meaning</th></tr>
+<tr><td>Bus servo</td><td>A motor with its own controller and position sensor. Many share one cable, each with an ID number.</td></tr>
+<tr><td>Leader-follower</td><td>A cheap copy of a robot you move by hand; the real robot copies it.</td></tr>
+<tr><td>Teleoperation</td><td>Steering a robot remotely, often to record demonstrations.</td></tr>
+<tr><td>Policy</td><td>The part of a robot brain that chooses the next action.</td></tr>
+<tr><td>ACT</td><td>Action Chunking Transformer: a small policy that predicts a short chunk of future moves.</td></tr>
+<tr><td>VLA</td><td>Vision-language-action model: picture and words in, motor actions out.</td></tr>
+<tr><td>Retargeting</td><td>Copying a movement from one body (a person) onto a different one (a robot).</td></tr>
+<tr><td>VAD</td><td>Voice activity detection: is someone speaking right now?</td></tr>
+<tr><td>SLAM</td><td>Building a map while working out where you are in it.</td></tr>
+<tr><td>ROS 2</td><td>Software plumbing that lets a robot's parts send each other messages.</td></tr>
+</table></div>
+<ul>
+<li><a href="https://x.com/0x_meden/status/2137891386200367358">The original article</a> · the author's separate six-month roadmap: <a href="https://freerobotics.vercel.app">freerobotics</a></li>
+<li>Start points: <a href="https://github.com/google-deepmind/mujoco">MuJoCo</a> · <a href="https://github.com/TheRobotStudio/SO-ARM100">SO-ARM100</a> · <a href="https://github.com/huggingface/lerobot">LeRobot</a> · <a href="https://github.com/pollen-robotics/reachy_mini">Reachy Mini</a> · <a href="https://github.com/rerun-io/rerun">Rerun</a> · <a href="https://github.com/ros2/ros2">ROS 2</a></li>
+<li>Related: <a href="23-robotics-engineer-roadmap.html">Module 23</a> (hardware roadmap) · <a href="29-robotics-in-16-ideas.html">Module 29</a> (robotics in 16 ideas) · <a href="25-who-to-follow.html">Module 25</a> (who builds the brains) · <a href="20-from-scratch/index.html">Module 20</a> (from-scratch repos) · <a href="18-robot-brain/index.html">Module 18</a> (Robo-Helper)</li>
+</ul>
+
+<footer>Module 31 · added 2026-12-30 · <a href="../index.html">Back to course index</a></footer>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const R = [{"l":1,"r":"google-deepmind/mujoco","d":"Physics engine with fast, accurate contacts; Lumo's simulator uses it","s":"article","a":false,"p":"2026-12-30","st":19444},{"l":1,"r":"google-deepmind/mujoco_warp","d":"MuJoCo on NVIDIA GPUs, to simulate thousands of robots in parallel","s":"article","a":false,"p":"2026-12-30","st":1770},{"l":1,"r":"google-deepmind/dm_control","d":"DeepMind's ready-made tasks and tools on top of MuJoCo","s":"article","a":false,"p":"2026-12-16","st":4769},{"l":1,"r":"Genesis-Embodied-AI/genesis-world","d":"Python physics for robots, soft things and liquids","s":"article","a":false,"p":"2026-12-29","st":30582},{"l":1,"r":"newton-physics/newton","d":"Open GPU physics engine from NVIDIA, Google DeepMind and Disney Research","s":"article","a":false,"p":"2026-12-29","st":6304},{"l":1,"r":"isaac-sim/IsaacSim","d":"NVIDIA's photo-realistic robot simulator, now open source; needs a strong NVIDIA GPU","s":"article","a":false,"p":"2026-12-23","st":4714},{"l":1,"r":"cyberbotics/webots","d":"Friendly desktop simulator with many ready-made robots","s":"article","a":false,"p":"2026-12-29","st":4860},{"l":1,"r":"gazebosim/gz-sim","d":"The usual simulator alongside ROS 2","s":"article","a":false,"p":"2026-12-30","st":1651},{"l":1,"r":"RobotLocomotion/drake","d":"Toolbox for dynamics, planning and control, used in MIT's courses","s":"article","a":false,"p":"2026-12-30","st":4317},{"l":1,"r":"bulletphysics/bullet3","d":"Classic physics engine; PyBullet is its easy Python side","s":"article","a":false,"p":"2026-10-09","st":15037},{"l":1,"r":"haosulab/SAPIEN","d":"Simulator focused on things with hinges: drawers, doors, taps","s":"article","a":false,"p":"2026-12-11","st":890},{"l":1,"r":"mani-skill/ManiSkill","d":"GPU-fast manipulation tasks built on SAPIEN","s":"article","a":false,"p":"2026-08-04","st":3631},{"l":1,"r":"ARISE-Initiative/robosuite","d":"Standard robot-arm task suite on MuJoCo","s":"article","a":false,"p":"2026-12-14","st":2773},{"l":1,"r":"robocasa/robocasa","d":"Whole simulated kitchens with household tasks, built on robosuite","s":"article","a":false,"p":"2026-12-23","st":1943},{"l":1,"r":"Lifelong-Robot-Learning/LIBERO","d":"130 tasks described in words, for testing robot learning","s":"article","a":false,"p":"2025-03-15","st":2652},{"l":1,"r":"Farama-Foundation/Gymnasium-Robotics","d":"Classic reinforcement-learning robot worlds: arms, a hand, mazes","s":"article","a":false,"p":"2026-12-28","st":1928},{"l":2,"r":"TheRobotStudio/SO-ARM100","d":"SO-100/SO-101 printed arms; the same motor family as Lumo","s":"article","a":false,"p":"2026-11-20","st":8721},{"l":2,"r":"AlexanderKoch-Koch/low_cost_robot","d":"The Koch leader-follower arm pair LeRobot started with","s":"article","a":false,"p":"2024-09-21","st":3437},{"l":2,"r":"Source-Robotics/PAROL6-Desktop-robot-arm","d":"Desktop six-joint arm with its own control software","s":"article","a":false,"p":"2026-12-01","st":3781},{"l":2,"r":"peng-zhihui/Dummy-Robot","d":"Small six-joint arm with custom motors and a detailed build log","s":"article","a":false,"p":"2024-03-14","st":15978},{"l":2,"r":"AngelLM/Thor","d":"Six-joint arm printed almost entirely in plastic","s":"article","a":false,"p":"2025-05-09","st":1698},{"l":2,"r":"SIGRobotics-UIUC/LeKiwi","d":"An SO-101 arm on a three-wheeled base","s":"article","a":false,"p":"2026-08-05","st":1580},{"l":2,"r":"ROBOTIS-GIT/turtlebot3","d":"The small wheeled robot with a laser scanner most people learn ROS on","s":"article","a":false,"p":"2026-12-18","st":2129},{"l":2,"r":"ob-f/OpenBot","d":"A wheeled robot that uses an Android phone as its brain","s":"article","a":false,"p":"2026-12-29","st":4011},{"l":2,"r":"PetoiCamp/OpenCat-Quadruped-Robot","d":"Palm-sized robot cat and dog","s":"article","a":false,"p":"2026-12-25","st":5694},{"l":2,"r":"stanfordroboticsclub/StanfordQuadruped","d":"Stanford Pupper, a low-cost four-legged robot","s":"article","a":false,"p":"2024-10-24","st":1846},{"l":2,"r":"open-dynamic-robot-initiative/open_robot_actuator_hardware","d":"Solo-12: open, force-controlled four-legged robot that can jump","s":"article","a":false,"p":"2022-09-06","st":1576},{"l":2,"r":"hshi74/toddlerbot","d":"ToddlerBot: small printed humanoid made for research","s":"article","a":false,"p":"2026-11-16","st":827},{"l":2,"r":"HybridRobotics/berkeley-humanoid-lite","d":"Printed humanoid with open, home-buildable gearboxes","s":"article","a":false,"p":"2026-03-10","st":2483},{"l":2,"r":"apirrone/Open_Duck_Mini","d":"Small duck-shaped two-legged robot that learns to walk","s":"article","a":false,"p":"2026-01-31","st":4971},{"l":2,"r":"TheRobotStudio/HOPEJr","d":"Low-cost humanoid arm and dexterous hand","s":"article","a":false,"p":"2026-05-04","st":852},{"l":2,"r":"pollen-robotics/reachy_mini","d":"Desktop robot you program in Python: Lumo's closest open-source cousin","s":"article","a":false,"p":"2026-12-30","st":1757},{"l":3,"r":"PetoiCamp/OpenCat-Quadruped-Robot","d":"Palm-sized robot cat and dog","s":"article","a":false,"p":"2026-12-25","st":5694},{"l":3,"r":"Nate711/StanfordDoggoProject","d":"Jumping four-legged robot with direct-drive legs","s":"article","a":false,"p":"2024-07-08","st":2597},{"l":3,"r":"mangdangroboticsclub/minipupper","d":"Desk-sized robot dog running ROS 2","s":"article","a":false,"p":"2026-12-20","st":1267},{"l":3,"r":"mike4192/spotMicro","d":"Printed mini version of Boston Dynamics' Spot","s":"article","a":false,"p":"2026-12-07","st":2181},{"l":3,"r":"adham-elarabawy/open-quadruped","d":"Printed four-legged robot and its walking-pattern generator","s":"article","a":false,"p":"2024-08-23","st":536},{"l":3,"r":"mjbots/quad","d":"Brushless four-legged robot built on moteus motor controllers","s":"article","a":false,"p":"2026-06-17","st":110},{"l":3,"r":"mit-biomimetics/Cheetah-Software","d":"Control code of MIT's Mini Cheetah","s":"article","a":false,"p":"2023-10-18","st":3361},{"l":3,"r":"chvmp/champ","d":"Hand-written walking controller for almost any robot dog in ROS","s":"article","a":false,"p":"2024-07-04","st":2359},{"l":3,"r":"boston-dynamics/spot-sdk","d":"Official kit for programming a real Spot","s":"article","a":false,"p":"2026-09-10","st":2516},{"l":3,"r":"abizovnuralem/go2_ros2_sdk","d":"Unitree Go2 robot dog in ROS 2","s":"article","a":false,"p":"2026-07-13","st":1101},{"l":3,"r":"unitreerobotics/unitree_mujoco","d":"Unitree robots in MuJoCo, to test safely before the real one","s":"article","a":false,"p":"2026-09-07","st":1362},{"l":3,"r":"OpenQuadruped/spot_mini_mini","d":"Curve-based gaits plus learning for SpotMicro","s":"article","a":false,"p":"2022-10-05","st":960},{"l":3,"r":"nicrusso7/rex-gym","d":"Practice worlds that teach a SpotMicro to walk","s":"article","a":false,"p":"2023-03-24","st":1110},{"l":3,"r":"Improbable-AI/walk-these-ways","d":"One learned controller that can switch between many gaits","s":"article","a":false,"p":"2024-06-16","st":1485},{"l":3,"r":"chengxuxin/extreme-parkour","d":"Robot dog that climbs and jumps gaps using a depth camera","s":"article","a":false,"p":"2023-11-28","st":1214},{"l":3,"r":"fan-ziqi/rl_sar","d":"Moves a learned walking controller from simulation to a real dog","s":"article","a":false,"p":"2026-08-16","st":1531},{"l":4,"r":"leap-hand/LEAP_Hand_API","d":"Low-cost 16-joint robot hand","s":"article","a":false,"p":"2025-10-20","st":181},{"l":4,"r":"orcahand/orca_core","d":"Tendon-driven robot hand from ETH Zürich","s":"article","a":false,"p":"2026-12-10","st":642},{"l":4,"r":"ruka-hand/RUKA","d":"Tendon-driven human-like hand from NYU","s":"article","a":false,"p":"2025-08-11","st":208},{"l":4,"r":"pollen-robotics/AmazingHand","d":"Robot hand driven by eight small servos","s":"article","a":false,"p":"2026-04-23","st":2648},{"l":4,"r":"grablab/openhand-hardware","d":"Grippers that wrap around whatever shape they hold","s":"article","a":false,"p":"2025-03-25","st":255},{"l":4,"r":"FrederikHasecke/paraflex-gripper","d":"Fin-shaped gripper that bends around objects","s":"article","a":false,"p":"2026-12-26","st":67},{"l":4,"r":"real-stanford/universal_manipulation_interface","d":"UMI: a handheld gripper that records demonstrations without a robot","s":"article","a":false,"p":"2026-05-26","st":1670},{"l":4,"r":"tonyzhaozh/aloha","d":"ALOHA: two arms you steer by hand to teach two robot arms","s":"article","a":false,"p":"2024-04-19","st":2388},{"l":4,"r":"MarkFzp/mobile-aloha","d":"ALOHA on wheels, for household jobs","s":"article","a":false,"p":"2024-06-22","st":4492},{"l":4,"r":"wuphilipp/gello_software","d":"GELLO: a cheap copy of a robot arm; move it and the robot copies","s":"article","a":false,"p":"2026-11-10","st":576},{"l":4,"r":"j96w/DexCap","d":"Motion-capture glove that records finger movements","s":"article","a":false,"p":"2024-10-10","st":429},{"l":4,"r":"jessicayin/osmo_tactile_glove","d":"Glove with touch sensors, recording how hard you press","s":"article","a":false,"p":"2026-10-26","st":93},{"l":4,"r":"facebookresearch/digit360","d":"Fingertip-shaped touch sensor from Meta","s":"article","a":false,"p":"2025-07-22","st":271},{"l":4,"r":"raunaqbhirangi/anyskin","d":"Magnetic skin that gives a gripper a sense of touch","s":"article","a":false,"p":"2024-11-06","st":92},{"l":4,"r":"enactic/openarm","d":"Open seven-joint human-like arm","s":"article","a":false,"p":"2026-12-28","st":3807},{"l":4,"r":"Vector-Wangel/XLeRobot","d":"Two-armed home robot built from SO-101 parts","s":"article","a":false,"p":"2026-12-08","st":5999},{"l":5,"r":"opencv/opencv","d":"The classic vision toolkit; Lumo's face finder runs on it","s":"article","a":false,"p":"2026-12-30","st":92306},{"l":5,"r":"facebookresearch/sam3","d":"Meta's model that finds and outlines objects you name in words","s":"article","a":false,"p":"2026-12-18","st":12644},{"l":5,"r":"IDEA-Research/Grounded-SAM-2","d":"Find something by name, then follow it through a video","s":"article","a":false,"p":"2025-11-11","st":3844},{"l":5,"r":"IDEA-Research/GroundingDINO","d":"Type “red cup”, get a box around it","s":"article","a":false,"p":"2024-08-12","st":10825},{"l":5,"r":"DepthAnything/Depth-Anything-V2","d":"Guesses distance for every pixel of one ordinary photo","s":"article","a":false,"p":"2026-03-24","st":9446},{"l":5,"r":"apple-aiml-research/ml-depth-pro","d":"Apple's sharp single-photo depth in real metres","s":"article","a":false,"p":"2026-09-11","st":5845},{"l":5,"r":"NVlabs/FoundationStereo","d":"Depth from two cameras side by side","s":"article","a":false,"p":"2025-12-19","st":3059},{"l":5,"r":"facebookresearch/vggt","d":"3D scene and camera positions from a few photos","s":"article","a":false,"p":"2026-05-19","st":14873},{"l":5,"r":"naver/mast3r","d":"Matches two photos in 3D, even from very different angles","s":"article","a":false,"p":"2025-06-30","st":3209},{"l":5,"r":"NVlabs/FoundationPose","d":"Tracks an object's exact position and rotation","s":"article","a":false,"p":"2026-04-29","st":3810},{"l":5,"r":"facebookresearch/co-tracker","d":"Follows any point through a video, even when it's hidden","s":"article","a":false,"p":"2026-03-03","st":5254},{"l":5,"r":"facebookresearch/dinov3","d":"General image features that many vision models build on","s":"article","a":false,"p":"2026-11-02","st":12008},{"l":5,"r":"UZ-SLAMLab/ORB_SLAM3","d":"Builds a map and finds the camera in it at the same time","s":"article","a":false,"p":"2024-07-24","st":9343},{"l":5,"r":"introlab/rtabmap","d":"3D mapping with a depth camera or laser scanner, ROS-ready","s":"article","a":false,"p":"2026-12-22","st":4190},{"l":5,"r":"isl-org/Open3D","d":"Library for 3D points and meshes","s":"article","a":false,"p":"2026-12-20","st":14416},{"l":5,"r":"nvidia-isaac/nvblox","d":"GPU 3D mapping for robots that must avoid obstacles","s":"article","a":false,"p":"2026-10-23","st":1379},{"l":6,"r":"dscripka/openWakeWord","d":"Wakes up when it hears a chosen name","s":"article","a":false,"p":"2025-12-30","st":3048},{"l":6,"r":"snakers4/silero-vad","d":"Tells when someone starts and stops talking; Lumo uses it","s":"article","a":false,"p":"2026-11-26","st":11052},{"l":6,"r":"openai/whisper","d":"OpenAI's speech-to-text","s":"article","a":false,"p":"2026-08-31","st":116927},{"l":6,"r":"ggml-org/whisper.cpp","d":"Whisper rewritten in C++, small enough for a Raspberry Pi","s":"article","a":false,"p":"2026-12-11","st":56582},{"l":6,"r":"SYSTRAN/faster-whisper","d":"Whisper's accuracy, much faster","s":"article","a":false,"p":"2026-12-21","st":27953},{"l":6,"r":"k2-fsa/sherpa-onnx","d":"Speech in and out with no internet","s":"article","a":false,"p":"2026-12-30","st":17020},{"l":6,"r":"ollama/ollama","d":"Runs a language model on your own computer with one command","s":"article","a":false,"p":"2026-12-30","st":191908},{"l":6,"r":"ggml-org/llama.cpp","d":"Runs language models on almost any hardware","s":"article","a":false,"p":"2026-12-30","st":141252},{"l":6,"r":"resemble-ai/chatterbox","d":"Text-to-speech with control over emotion","s":"article","a":false,"p":"2026-12-26","st":29394},{"l":6,"r":"OHF-Voice/piper1-gpl","d":"Fast local voice that runs on a Raspberry Pi","s":"article","a":false,"p":"2026-12-28","st":6819},{"l":6,"r":"hexgrad/kokoro","d":"Tiny text-to-speech model with a natural voice","s":"article","a":false,"p":"2025-08-06","st":11243},{"l":6,"r":"fishaudio/fish-speech","d":"Copies a voice from a short sample (only with permission)","s":"article","a":false,"p":"2026-12-07","st":34424},{"l":6,"r":"kyutai-labs/moshi","d":"Voice model that can listen while it talks","s":"article","a":false,"p":"2026-09-09","st":11764},{"l":6,"r":"pipecat-ai/pipecat","d":"Framework for wiring real-time voice agents together","s":"article","a":false,"p":"2026-12-29","st":18290},{"l":6,"r":"huggingface/speech-to-speech","d":"Hugging Face's whole listen-think-speak loop in one repo","s":"article","a":false,"p":"2026-12-26","st":14030},{"l":6,"r":"pollen-robotics/reachy_mini_conversation_app","d":"Talk with a desk robot that moves while it answers","s":"article","a":false,"p":"2026-12-18","st":382},{"l":7,"r":"huggingface/lerobot","d":"Record demos, train and run robot brains; already drives Lumo's motor family","s":"ours","a":false,"p":"2026-12-30","st":29797},{"l":7,"r":"Physical-Intelligence/openpi","d":"Physical Intelligence's open π0 robot brains and fine-tuning code","s":"ours","a":false,"p":"2026-08-24","st":15128},{"l":7,"r":"dexmal/dexbotic","d":"Dexmal's open toolbox for vision-language-action robot brains","s":"ours","a":false,"p":"2026-11-11","st":2973},{"l":7,"r":"NVIDIA/Isaac-GR00T","d":"NVIDIA's open robot brain for humanoids and arms","s":"ours","a":false,"p":"2026-12-08","st":8550},{"l":7,"r":"openvla/openvla","d":"Open 7-billion-number model: camera image plus words in, arm moves out","s":"ours","a":false,"p":"2025-03-23","st":7456},{"l":7,"r":"octo-models/octo","d":"Early general robot brain trained on many robots' data","s":"ours","a":false,"p":"2024-07-31","st":1885},{"l":7,"r":"real-stanford/diffusion_policy","d":"Generates smooth robot motions the way image models generate pictures","s":"ours","a":false,"p":"2024-12-24","st":4796},{"l":7,"r":"tonyzhaozh/act","d":"ACT: predicts a short chunk of future moves from demonstrations","s":"ours","a":false,"p":"2024-07-23","st":2396},{"l":7,"r":"thu-ml/RoboticsDiffusionTransformer","d":"Large diffusion-based robot brain for two-armed tasks","s":"ours","a":false,"p":"2026-01-21","st":1831},{"l":7,"r":"microsoft/CogACT","d":"Vision-language model with a separate action generator","s":"ours","a":false,"p":"2025-10-30","st":435},{"l":7,"r":"allenai/molmoact","d":"Robot brain that reasons about space before it acts","s":"ours","a":false,"p":"2026-05-11","st":397},{"l":7,"r":"OpenDriveLab/UniVLA","d":"Learns actions from videos with no action labels","s":"ours","a":false,"p":"2025-11-19","st":1150},{"l":7,"r":"simpler-env/SimplerEnv","d":"Tests real-robot brains in simulation, to compare them cheaply","s":"ours","a":false,"p":"2026-09-30","st":1206},{"l":7,"r":"facebookresearch/vjepa2","d":"Meta's video world model that learns how things move","s":"ours","a":false,"p":"2026-10-29","st":5119},{"l":7,"r":"nvidia-cosmos/cosmos-predict2.5","d":"NVIDIA's world model that imagines future video for robot training","s":"ours","a":false,"p":"2026-12-10","st":1415},{"l":7,"r":"google-deepmind/open_x_embodiment","d":"One shared dataset of many different robots","s":"ours","a":false,"p":"2026-12-03","st":2141},{"l":8,"r":"isaac-sim/IsaacLab","d":"Robot learning on Isaac Sim, used for many humanoid controllers","s":"ours","a":false,"p":"2026-12-30","st":9004},{"l":8,"r":"mujocolab/mjlab","d":"Isaac Lab-style learning on MuJoCo","s":"ours","a":false,"p":"2026-12-22","st":3595},{"l":8,"r":"google-deepmind/mujoco_playground","d":"Ready-to-train MuJoCo robots, humanoids included","s":"ours","a":false,"p":"2026-12-30","st":2458},{"l":8,"r":"leggedrobotics/legged_gym","d":"Classic code that taught legged robots to walk in minutes","s":"ours","a":false,"p":"2025-05-29","st":3222},{"l":8,"r":"leggedrobotics/rsl_rl","d":"The learning engine behind many walking controllers","s":"ours","a":false,"p":"2026-12-14","st":3223},{"l":8,"r":"unitreerobotics/unitree_rl_gym","d":"Train Unitree humanoids and dogs to walk, then deploy","s":"ours","a":false,"p":"2025-07-25","st":3731},{"l":8,"r":"unitreerobotics/unitree_ros2","d":"Talk to Unitree robots from ROS 2","s":"ours","a":false,"p":"2026-07-02","st":918},{"l":8,"r":"unitreerobotics/xr_teleoperate","d":"Drive a Unitree humanoid with a VR headset","s":"ours","a":false,"p":"2026-11-17","st":1769},{"l":8,"r":"LeCAR-Lab/human2humanoid","d":"Turns human motion into humanoid control (CMU)","s":"ours","a":false,"p":"2025-02-21","st":1090},{"l":8,"r":"LeCAR-Lab/ASAP","d":"Closes the gap between simulated and real humanoid physics","s":"ours","a":false,"p":"2026-01-06","st":2159},{"l":8,"r":"NVlabs/GR00T-WholeBodyControl","d":"NVIDIA's whole-body control platform for humanoids","s":"ours","a":false,"p":"2026-11-03","st":4047},{"l":8,"r":"amazon-far/holosoma","d":"Amazon FAR's humanoid learning framework","s":"ours","a":false,"p":"2026-12-30","st":1810},{"l":8,"r":"ZhengyiLuo/PHC","d":"Simulated humanoid that imitates human motion capture","s":"ours","a":false,"p":"2025-08-21","st":1317},{"l":8,"r":"YanjieZe/GMR","d":"Retargets human motion onto many different humanoid bodies","s":"ours","a":false,"p":"2026-10-22","st":2899},{"l":8,"r":"carlosferrazza/humanoid-bench","d":"Benchmark of humanoid tasks in simulation","s":"ours","a":false,"p":"2025-09-18","st":810},{"l":8,"r":"stack-of-tasks/pinocchio","d":"Fast maths for robot bodies: kinematics and dynamics","s":"ours","a":false,"p":"2026-12-29","st":3964},{"l":9,"r":"commaai/openpilot","d":"Driver-assistance software running in real cars","s":"ours","a":false,"p":"2026-12-30","st":66949},{"l":9,"r":"autowarefoundation/autoware","d":"Full open self-driving software stack on ROS 2","s":"ours","a":false,"p":"2026-12-28","st":12366},{"l":9,"r":"ApolloAuto/apollo","d":"Baidu's open self-driving platform","s":"ours","a":false,"p":"2026-12-25","st":26975},{"l":9,"r":"carla-simulator/carla","d":"The standard open driving simulator","s":"ours","a":false,"p":"2026-12-28","st":14921},{"l":9,"r":"carla-simulator/scenario_runner","d":"Scripted traffic scenarios to test cars in CARLA","s":"ours","a":false,"p":"2026-12-23","st":695},{"l":9,"r":"carla-simulator/leaderboard","d":"CARLA's driving challenge and scoring","s":"ours","a":false,"p":"2026-12-21","st":228},{"l":9,"r":"f1tenth/f1tenth_gym","d":"Simulator for 1/10-scale racing cars","s":"ours","a":false,"p":"2026-09-04","st":266},{"l":9,"r":"autorope/donkeycar","d":"Self-driving toy car you build with a Raspberry Pi","s":"ours","a":false,"p":"2026-12-17","st":3569},{"l":9,"r":"ros-navigation/navigation2","d":"Nav2: plans and follows routes for robots on wheels","s":"ours","a":false,"p":"2026-12-30","st":5276},{"l":9,"r":"Farama-Foundation/HighwayEnv","d":"Simple driving worlds for decision-making practice","s":"ours","a":false,"p":"2026-12-28","st":3359},{"l":9,"r":"metadriverse/metadrive","d":"Lightweight driving simulator with endless generated roads","s":"ours","a":false,"p":"2026-12-19","st":1305},{"l":9,"r":"motional/nuplan-devkit","d":"Tools for a large real driving-plan dataset","s":"ours","a":false,"p":"2025-08-27","st":1060},{"l":9,"r":"waymo-research/waymo-open-dataset","d":"Waymo's real driving data and tools","s":"ours","a":false,"p":"2026-01-08","st":3453},{"l":9,"r":"OpenDriveLab/UniAD","d":"One network for seeing, predicting and planning in driving","s":"ours","a":false,"p":"2025-10-29","st":4862},{"l":9,"r":"duckietown/duckietown-shell","d":"Tools for Duckietown, the small-town robot-car course","s":"ours","a":false,"p":"2026-11-19","st":4},{"l":9,"r":"AtsushiSakai/PythonRobotics","d":"Short Python versions of classic robot algorithms, with animations","s":"ours","a":false,"p":"2026-12-28","st":31256},{"l":10,"r":"PX4/PX4-Autopilot","d":"Widely used open flight software for drones","s":"ours","a":false,"p":"2026-12-30","st":13368},{"l":10,"r":"ArduPilot/ardupilot","d":"Autopilot for drones, planes, boats and rovers","s":"ours","a":false,"p":"2026-12-30","st":16698},{"l":10,"r":"betaflight/betaflight","d":"Flight software for racing quadcopters","s":"ours","a":false,"p":"2026-12-30","st":11996},{"l":10,"r":"iNavFlight/inav","d":"Navigation-focused flight software for small aircraft","s":"ours","a":false,"p":"2026-12-30","st":4391},{"l":10,"r":"bitcraze/crazyflie-firmware","d":"Firmware for the palm-sized Crazyflie drone","s":"ours","a":false,"p":"2026-12-30","st":1629},{"l":10,"r":"bitcraze/crazyflie-lib-python","d":"Fly a Crazyflie from Python","s":"ours","a":false,"p":"2026-12-21","st":353},{"l":10,"r":"learnsyslab/gym-pybullet-drones","d":"Learn to fly drones in PyBullet","s":"ours","a":false,"p":"2026-12-29","st":2292},{"l":10,"r":"learnsyslab/safe-control-gym","d":"Quadrotor and cart-pole worlds for safe control and learning","s":"ours","a":false,"p":"2026-04-29","st":944},{"l":10,"r":"uzh-rpg/flightmare","d":"Fast drone simulator from the Zurich team behind champion racing","s":"ours","a":false,"p":"2024-06-14","st":1477},{"l":10,"r":"mavlink/MAVSDK","d":"Program PX4 drones from your own code","s":"ours","a":false,"p":"2026-12-30","st":1006},{"l":10,"r":"mavlink/qgroundcontrol","d":"Ground station for planning and watching drone flights","s":"ours","a":false,"p":"2026-12-30","st":5236},{"l":10,"r":"ArduPilot/MAVProxy","d":"Command-line ground station for ArduPilot","s":"ours","a":false,"p":"2026-12-30","st":609},{"l":10,"r":"microsoft/AirSim","d":"Simulator for drones and cars on Unreal Engine","s":"ours","a":false,"p":"2026-09-15","st":18726},{"l":10,"r":"aerostack2/aerostack2","d":"ROS 2 framework for drone missions","s":"ours","a":false,"p":"2026-12-28","st":429},{"l":10,"r":"PegasusSimulator/PegasusSimulator","d":"Drone simulation on Isaac Sim with PX4","s":"ours","a":false,"p":"2026-08-07","st":939},{"l":10,"r":"btx0424/OmniDrones","d":"GPU drone learning on Isaac Sim","s":"ours","a":false,"p":"2026-01-20","st":601}];
+  const NAMES = ['All', '1 World', '2 Body', '3 Legs', '4 Hands', '5 Eyes', '6 Voice', '7 Brain', '8 Humanoid', '9 Wheels', '10 Air'];
+  const CUT = '2025-12-30';
+  const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const tbl = $('repo-table');
+  R.forEach(o => {
+    const tr = document.createElement('tr');
+    const quiet = o.p < CUT;
+    tr.innerHTML = `<td><a href="https://github.com/${esc(o.r)}">${esc(o.r.split('/')[1])}</a></td><td>${esc(o.d)}</td>`
+      + `<td>L${o.l} · ${o.p}${quiet ? ' <span class="q">quiet</span>' : ''} · ★${o.st >= 1000 ? (o.st / 1000).toFixed(1) + 'k' : o.st}</td>`;
+    o.tr = tr; o.quiet = quiet; o.text = (o.r + ' ' + o.d).toLowerCase();
+    tbl.appendChild(tr);
+  });
+  let layer = 0;
+  function filter() {
+    const q = $('rq').value.trim().toLowerCase(), act = $('ract').checked, ours = $('rours').checked;
+    let n = 0;
+    R.forEach(o => {
+      const show = (!layer || o.l === layer) && (!q || o.text.includes(q)) && (!act || !o.quiet) && (!ours || o.s === 'ours');
+      o.tr.classList.toggle('hide', !show);
+      n += show;
+    });
+    $('rcount').textContent = `${n} repo${n === 1 ? '' : 's'} shown`;
+  }
+  NAMES.forEach((name, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = name;
+    b.setAttribute('aria-pressed', i === 0);
+    b.addEventListener('click', () => {
+      layer = i;
+      $('lchips').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+      filter();
+    });
+    $('lchips').appendChild(b);
+  });
+  ['rq', 'ract', 'rours'].forEach(id => $(id).addEventListener('input', filter));
+  filter();
+
+  const K = 'm31-plan';
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(K)) || {}; } catch (e) {}
+  const boxes = [...document.querySelectorAll('#plan input')];
+  const prog = () => { $('pprog').textContent = `${boxes.filter(b => b.checked).length} of 10 layers done`; };
+  boxes.forEach(b => {
+    b.checked = !!done[b.dataset.id];
+    b.addEventListener('change', () => {
+      done[b.dataset.id] = b.checked;
+      try { localStorage.setItem(K, JSON.stringify(done)); } catch (e) {}
+      prog();
+    });
+  });
+  prog();
+})();
+</script>
+</body>
+</html>
